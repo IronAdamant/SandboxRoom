@@ -21,12 +21,25 @@ WHAT'S INSIDE
   every light in the room to 20, 40, 60, 80 or 100%. It starts at 60%; 100% is the lighting of earlier versions.
 - Target range: four walled bays of holographic targets that stand still, never fight back and give no XP.
   Each bay's terminal sets the target, its health and its armour. Shooting galleries at two heights.
-- Arena: pick an enemy (base game, Automatron, Far Harbor, Nuka-World), then how many (1-10). Enemies stay frozen
-  until you walk in, and freeze again when you leave. They cannot follow you out of the arena. Balconies at two
-  heights. Kill or remove everything spawned from the terminals.
+- Arena: pick an enemy (base game, Automatron, Far Harbor, Nuka-World, Modded), its weapons if it carries any
+  (new in 1.3: Mixed, Ranged only or Melee only), then how many (1, 2, 5 or 10). Enemies stay frozen until you
+  walk in, and freeze again when you leave. They cannot follow you out of the arena. Balconies at two heights.
+  Kill or remove everything spawned from the terminals.
   Rounds (new in 1.1): you cannot die in the arena. Going down ends the round: the enemies still standing freeze,
   healed, back at their spawn points, and you are healed. Once you are up, the next round starts in 13 seconds
   (a message tells you which knockout it was and how long you lasted); walk out into the lobby to stop.
+  Freeze button (new in 1.3): the red sign on the wall facing the doors. Shoot or use it to freeze the enemies;
+  it then reads UNFREEZE.
+  Out of the arena they are not enemies (new in 1.3): crafting, waiting and sleeping work in the lobby and the
+  hall. You can still shoot them, with no crime.
+- The Island (new in 1.3, through the door under THE ISLAND sign in the arena lobby): an outdoor arena on a round
+  island in an endless sea, always a sunny afternoon. The building holds the spawn terminals, a Weather terminal
+  and the door back; enemies freeze while you are inside it. Stairs lead to the roof. Leaving the island puts the
+  weather and the clock back.
+- For mod authors (new in 1.3): the Modded enemies terminal (lobby and island) spawns what you add to the form list
+  SBR_ModdedEnemies, and the Weather terminal's modded slots use SBR_ModdedWeathers. Add to them in FO4Edit from
+  your own plugin (overriding the list).
+- The holotape can be made, free, at a chemistry station (new in 1.3).
 - Perks & Stats (new in 1.1, through the door under its sign on the north wall): six terminals.
     S.P.E.C.I.A.L.   raise or lower each attribute, or set all seven at once
     Perks            add or remove any perk chart perk a rank at a time or all ranks at once, remove all perks,
@@ -63,6 +76,10 @@ Fallout 4, next-gen or old-gen, with all the DLC: Automatron, Far Harbor, Nuka-W
 and Vault-Tec Workshop (Game of the Year / Anniversary editions include them). No F4SE. Light plugin (ESL).
 
 VERSION HISTORY
+1.3.0  New: weapon choice for armed enemies (Mixed, Ranged only, Melee only); counts 1, 2, 5 or 10.
+       New: arena freeze button. Spawns are not hostile outside the arena (crafting works; no crime).
+       New: The Island (outdoor arena, weather terminal). Modded enemies and weather slots.
+       The holotape can be crafted for free at a chemistry station.
 1.2.0  New: Lighting terminal (room lights 20, 40, 60, 80 or 100%; 60% by default, 100% is the old lighting).
        No more fog in the room: the far end of the hall and of the arena are now clear.
 1.1.0  New: Perks & Stats room (S.P.E.C.I.A.L., perks, perk points, level, faction relations; the faction menus

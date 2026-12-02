@@ -1,16 +1,16 @@
 Scriptname SandboxRoom:SafetyNetScript extends Quest
-{Keeps the player from dying, in one place. Two things ask for it: the arena, while the player is inside it
-(ArenaZoneScript), and the holotape's safety net, anywhere while it is on. While either does, the player is
+{Keeps the player from dying, in one place. Two things ask for it: a fighting zone (the arena, or since 1.3 the
+island outdoors), while the player is inside it (ArenaZoneScript), and the holotape's safety net, anywhere while it is on. While either does, the player is
 essential: going down puts them in bleedout instead of killing them, and this script decides what happens then.
-In the arena the round resets (ArenaZoneScript.Knockout). Anywhere else, with the safety net on, the player is
+In a zone the round resets (ArenaZoneScript.Knockout). Anywhere else, with the safety net on, the player is
 healed and, once back on their feet (the game will not move a downed player), brought to the Sandbox Room; from
-outside the room Teleport Out then takes them back to where they fell. A player made essential by something else
+outside the room (and the island) Teleport Out then takes them back to where they fell. A player made essential by something else
 is never made mortal here.}
 
 GlobalVariable Property SBR_SafetyNet Auto Const Mandatory
 {1 while the safety net is on (the holotape menu offers "turn on" or "turn off" from it).}
-SandboxRoom:ArenaZoneScript Property Zone Auto Const Mandatory
-Cell Property SandboxRoom Auto Const Mandatory
+Location Property SBR_Location Auto Const Mandatory
+{The Sandbox Room and its island (a child location): caught there, the player's return point is kept.}
 ObjectReference Property SBR_EntryMarker Auto Const Mandatory
 {Where a player caught by the safety net is brought: the room's arrival point.}
 ObjectReference Property SBR_ReturnMarker Auto Const Mandatory
@@ -26,14 +26,21 @@ float Property SettleDelay = 2.0 AutoReadOnly       ; up, then this long before 
 int Property RescueTimer = 0 AutoReadOnly
 int Property SettleTimer = 1 AutoReadOnly
 
-bool arena          ; the player is in the arena
+bool arena          ; the player is in a fighting zone
+SandboxRoom:ArenaZoneScript zone  ; which one
 bool madeEssential  ; the player is essential because of this script
 bool listening      ; registered for the player going down
 bool rescuing       ; the safety net caught the player: waiting for them to get up
 int rescuePolls
 
-Function SetArena(bool abInside)
-	arena = abInside
+Function SetArena(bool abInside, SandboxRoom:ArenaZoneScript akZone)
+	If abInside
+		arena = true
+		zone = akZone
+	ElseIf zone == akZone || zone == None
+		arena = false
+		zone = None
+	EndIf
 	Update()
 EndFunction
 
@@ -74,8 +81,8 @@ EndFunction
 
 Event Actor.OnEnterBleedout(Actor akSender)
 	Debug.Trace(self + " SandboxRoom safety: player went down, arena " + arena + ", net " + SafetyNetOn())
-	If arena
-		Zone.Knockout()
+	If arena && zone
+		zone.Knockout()
 	ElseIf SafetyNetOn() && !rescuing
 		rescuing = true
 		akSender.ResetHealthAndLimbs()
@@ -100,7 +107,7 @@ Event OnTimer(int aiTimerID)
 		StartTimer(RescuePoll, RescueTimer)
 		Return
 	EndIf
-	If player.GetParentCell() != SandboxRoom
+	If !player.IsInLocation(SBR_Location)
 		SBR_ReturnMarker.MoveTo(player)  ; Teleport Out goes back to where they fell
 		SBR_ReturnSaved.SetValue(1)
 	EndIf
@@ -112,5 +119,5 @@ Event OnTimer(int aiTimerID)
 	rescuing = false
 	Update()
 	Debug.Notification("Safety net: knocked out, healed and brought to the Sandbox Room")
-	Debug.Trace(self + " SandboxRoom safety: rescued after " + rescuePolls + " checks, in the room " + (player.GetParentCell() == SandboxRoom))
+	Debug.Trace(self + " SandboxRoom safety: rescued after " + rescuePolls + " checks, in the room " + player.IsInLocation(SBR_Location))
 EndEvent

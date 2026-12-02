@@ -1,5 +1,23 @@
 # Sandbox Room changelog
 
+## 1.3.0
+
+New
+- **Weapon choice** for armed enemies (raiders, gunners, super mutants, synths, the Nuka-World gangs and more):
+  Mixed weapons, Ranged only or Melee only. Spawn counts are now 1, 2, 5 or 10.
+- **Freeze button** in the arena, on the wall facing the doors: shoot it (or use it) to freeze the enemies where
+  they stand, and again to wake them. It reads FREEZE or UNFREEZE.
+- **Enemies out of the arena are not enemies**: once you walk out, the frozen spawns no longer count as hostile, so
+  crafting stations, waiting and sleeping work. You can still shoot them, without any crime.
+- **The Island**: a door in the arena lobby leads outdoors, to a round island in an endless sea, always on a sunny
+  afternoon. An Institute-style building holds every spawn terminal and the door back; enemies land out on the
+  island and freeze whenever you step inside. Stairs lead up to the roof. A floating freeze button, empty shacks,
+  barricades, trees and rocks for cover.
+- **Weather terminal** (island): the game's weathers, and empty slots for modded ones.
+- **Modded enemies terminal** (lobby and island): empty slots for mod authors. Add enemies to the form list
+  `SBR_ModdedEnemies` (weathers: `SBR_ModdedWeathers`) in FO4Edit to test them here.
+- The holotape can be made, for free, at a chemistry station (in case it never arrived).
+
 ## 1.2.0
 
 New

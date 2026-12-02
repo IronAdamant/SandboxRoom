@@ -1,26 +1,53 @@
 Scriptname SandboxRoom:ArenaZoneScript extends ObjectReference
-{The AI arena, on a marker inside it. Keeps what the lobby terminals spawn there frozen (AI off) while the player
-is outside the arena's walls, and awake while the player is inside. Checks the player's position every
-PollInterval seconds while the room is loaded; polling starts when the script is first attached (OnInit) and
-whenever the room's cell attaches.
-Rounds: the player cannot die in the arena (SafetyNetScript keeps them essential while inside). Going down ends the
+{A fighting zone, on a persistent marker: the arena in the Sandbox Room, or the island outdoors (since 1.3). Keeps
+what the spawn terminals put there frozen (AI off) while the player is out of the zone, and awake while the player
+is in it. Checks the player's position every PollInterval seconds while the zone's cell is attached; polling starts
+when the script is first attached (OnInit) and whenever that cell attaches.
+The zone is the box MinX..MaxX, MinY..MaxY, MinZ..MaxZ in the marker's cell (World unset: an interior), or in the
+marker's worldspace (World set). Invert: the zone is everywhere in that cell or worldspace except the box (the
+island: everywhere but the ground floor of its building).
+Rounds: the player cannot die in the zone (SafetyNetScript keeps them essential while inside). Going down ends the
 round: every enemy still standing freezes, healed, at a random spawn point, and the player is healed. Once they are
 up, a countdown of CountdownSeconds runs with everything still frozen: time to leave, or to get ready; then the next
-round starts. Leaving the arena for the lobby ends it all (spawns frozen, protection off, the knockout count back to
-0).}
+round starts. Leaving the zone ends it all (spawns frozen, protection off, the knockout count back to 0).
+Freeze button (1.3, FreezeButtonScript): shooting or using it freezes the enemies where they stand, and again wakes
+them; the FREEZE signs show while they are awake, the UNFREEZE signs while they are frozen (and while the player is
+out of the zone). Coming into the zone always starts awake.
+Peace (1.3): out of the zone, the spawns are not enemies: they leave their factions for PeaceFaction and lose their
+aggression, so crafting stations, waiting and sleeping no longer see enemies nearby. They can still be shot (one that
+is hit goes back to its factions, frozen). Back in the zone they get their own factions back, as they were at spawn
+time (those listed in TeamFactions, or HostileFaction if none of them), and their aggression.}
 
 float Property MinX Auto Const Mandatory
 float Property MaxX Auto Const Mandatory
 float Property MinY Auto Const Mandatory
 float Property MaxY Auto Const Mandatory
+float Property MinZ = -1000000.0 Auto Const
+float Property MaxZ = 1000000.0 Auto Const
+bool Property Invert = false Auto Const
+{The zone is everywhere but the box.}
+WorldSpace Property World Auto Const
+{Set for a zone in a worldspace (outdoors); unset for one in an interior cell.}
 float Property PollInterval = 0.5 Auto Const
 SandboxRoom:SafetyNetScript Property SafetyNet Auto Const Mandatory
 ObjectReference[] Property SpawnPoints Auto Const Mandatory
 {Where the enemies go back to when a round resets (one picked at random for each).}
 ActorValue Property Health Auto Const Mandatory
 ActorValue Property Rads Auto Const Mandatory
+ActorValue Property Aggression Auto Const Mandatory
 float Property CountdownSeconds = 13.0 Auto Const
 {After a knockout, once the player is up: seconds before the enemies wake for the next round.}
+ObjectReference[] Property FreezeSigns Auto Const
+{Shown while the enemies are awake (the button freezes them).}
+ObjectReference[] Property UnfreezeSigns Auto Const
+{Shown while the enemies are frozen.}
+FormList Property TeamFactions Auto Const Mandatory
+{The factions a spawn's membership is remembered in (at most 31 * MaskInts).}
+Faction Property HostileFaction Auto Const Mandatory
+{An enemy of the player: for a spawn that was in none of TeamFactions.}
+Faction Property PeaceFaction Auto Const Mandatory
+{Neutral to everyone: the spawns' only faction while the player is out of the zone.}
+string Property ZoneName = "arena" Auto Const
 
 float Property RestoreAll = 100000.0 AutoReadOnly  ; more than any health or radiation
 float Property RespawnSpread = 150.0 AutoReadOnly   ; enemies land this far around their spawn point
@@ -28,6 +55,8 @@ float Property UpPoll = 0.25 AutoReadOnly           ; how often to check whether
 int Property UpMaxPolls = 60 AutoReadOnly           ; carry on anyway after this many checks (15 seconds)
 int Property MessageAfter = 2 AutoReadOnly          ; seconds into the countdown: the knockout camera can outlast
                                                     ; the bleedout, and a message sent while it hides the HUD is lost
+float Property ButtonDelay = 1.0 AutoReadOnly       ; a second press within this long is ignored (a shotgun's pellets)
+int Property MaskInts = 3 AutoReadOnly              ; mask arrays (31 factions each): masks0, masks1, masks2
 int Property PollTimer = 0 AutoReadOnly
 int Property UpTimer = 1 AutoReadOnly
 int Property CountdownTimer = 2 AutoReadOnly
@@ -36,27 +65,34 @@ int Property Down = 1 AutoReadOnly
 int Property Countdown = 2 AutoReadOnly
 
 bool inside = false
+bool frozenByButton = false
+bool peaceful = true         ; the spawns are in PeaceFaction (the player is out of the zone; at first too)
 ObjectReference[] spawned
+int[] masks0                 ; per spawn (in spawned order), its memberships of TeamFactions 0-30 as bits
+int[] masks1                 ; 31-61
+int[] masks2                 ; 62-92
+float[] aggro                ; per spawn, its aggression when it was spawned
 int round = 0                ; Fighting, Down or Countdown (only matters while the player is inside)
 float roundStart
-int knockouts                ; since the player came into the arena
+float lastPress
+int knockouts                ; since the player came into the zone
 int lastRound                ; seconds
 int upPolls
 int countdownLeft
 
 Event OnInit()
-	Debug.Trace(self + " SandboxRoom arena zone: polling (init)")
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": polling (init)")
 	StartTimer(PollInterval)
 EndEvent
 
 Event OnCellAttach()
-	Debug.Trace(self + " SandboxRoom arena zone: polling (cell attach)")
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": polling (cell attach)")
 	StartTimer(PollInterval)
 EndEvent
 
 Event OnCellDetach()
 	CancelTimer(PollTimer)
-	Leave()  ; e.g. teleported out from inside the arena
+	Leave()  ; e.g. teleported out from inside the zone
 EndEvent
 
 Event OnTimer(int aiTimerID)
@@ -67,10 +103,9 @@ Event OnTimer(int aiTimerID)
 		Tick()
 		Return
 	EndIf
-	Actor player = Game.GetPlayer()
-	If player.GetParentCell() != GetParentCell()
+	If !PlayerHere()
 		Leave()
-		Return  ; the player left the room: OnCellAttach starts polling again on the way back
+		Return  ; the player left: OnCellAttach starts polling again on the way back
 	EndIf
 	bool now = PlayerInside()
 	If now && !inside
@@ -81,23 +116,36 @@ Event OnTimer(int aiTimerID)
 	StartTimer(PollInterval)
 EndEvent
 
+; In the zone's cell (interior) or worldspace (outdoors).
+bool Function PlayerHere()
+	Actor player = Game.GetPlayer()
+	If World
+		Return player.GetWorldSpace() == World
+	EndIf
+	Return player.GetParentCell() == GetParentCell()
+EndFunction
+
 bool Function PlayerInside()
 	Actor player = Game.GetPlayer()
 	float px = player.GetPositionX()
 	float py = player.GetPositionY()
-	Return player.GetParentCell() == GetParentCell() && px > MinX && px < MaxX && py > MinY && py < MaxY
+	float pz = player.GetPositionZ()
+	bool inBox = px > MinX && px < MaxX && py > MinY && py < MaxY && pz > MinZ && pz < MaxZ
+	Return PlayerHere() && inBox != Invert
 EndFunction
 
-; Into the arena: the spawns wake, the player is protected, and a round starts.
+; Into the zone: the spawns are enemies again and wake, the player is protected, and a round starts.
 Function Enter()
 	inside = true
-	Debug.Trace(self + " SandboxRoom arena zone: player inside")
-	SafetyNet.SetArena(true)
+	frozenByButton = false
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": player inside")
+	SetPeace(false)
+	SafetyNet.SetArena(true, self)
 	knockouts = 0
 	StartRound()
 EndFunction
 
-; Out of the arena (into the lobby, or out of the room): everything stops.
+; Out of the zone (into the lobby or the building, or away): everything stops, and the spawns are no enemies.
 Function Leave()
 	CancelTimer(UpTimer)
 	CancelTimer(CountdownTimer)
@@ -105,18 +153,78 @@ Function Leave()
 		Return
 	EndIf
 	inside = false
-	Debug.Trace(self + " SandboxRoom arena zone: player outside")
+	frozenByButton = false
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": player outside")
 	SetAI(false)
-	SafetyNet.SetArena(false)
+	SetPeace(true)
+	SafetyNet.SetArena(false, self)
+	UpdateSigns()
+EndFunction
+
+bool Function Awake()
+	Return inside && round == Fighting && !frozenByButton
 EndFunction
 
 Function StartRound()
 	round = Fighting
 	roundStart = Utility.GetCurrentRealTime()
-	SetAI(true)
+	SetAI(Awake())
+	UpdateSigns()
 EndFunction
 
-; The player went down in the arena (from SafetyNetScript): the round is over and resets.
+; The freeze button was shot or used (FreezeButtonScript).
+Function PressButton()
+	float now = Utility.GetCurrentRealTime()
+	If now - lastPress < ButtonDelay
+		Return
+	EndIf
+	lastPress = now
+	If !inside
+		Debug.Notification("The enemies are frozen while you are out of the " + ZoneName + ".")
+		Return
+	EndIf
+	If round != Fighting
+		; during a knockout's countdown: start the next round now
+		CancelTimer(CountdownTimer)
+		frozenByButton = false
+		Debug.Notification("Fight!")
+		StartRound()
+		Return
+	EndIf
+	frozenByButton = !frozenByButton
+	If frozenByButton
+		Debug.Notification("Enemies frozen")
+	Else
+		Debug.Notification("Enemies unfrozen")
+	EndIf
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": button, frozen = " + frozenByButton)
+	SetAI(Awake())
+	UpdateSigns()
+EndFunction
+
+Function UpdateSigns()
+	bool awakeNow = Awake()
+	int i = 0
+	While FreezeSigns && i < FreezeSigns.Length
+		If awakeNow
+			FreezeSigns[i].Enable()
+		Else
+			FreezeSigns[i].Disable()
+		EndIf
+		i += 1
+	EndWhile
+	i = 0
+	While UnfreezeSigns && i < UnfreezeSigns.Length
+		If awakeNow
+			UnfreezeSigns[i].Disable()
+		Else
+			UnfreezeSigns[i].Enable()
+		EndIf
+		i += 1
+	EndWhile
+EndFunction
+
+; The player went down in the zone (from SafetyNetScript): the round is over and resets.
 Function Knockout()
 	If !inside || round == Down
 		Return
@@ -127,10 +235,11 @@ Function Knockout()
 		knockouts += 1
 		lastRound = seconds
 	EndIf
-	Debug.Trace(self + " SandboxRoom arena zone: knockout after " + seconds + " s")
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": knockout after " + seconds + " s")
 	round = Down
 	CancelTimer(CountdownTimer)
 	ResetEnemies()
+	UpdateSigns()
 	player.ResetHealthAndLimbs()
 	player.RestoreValue(Health, RestoreAll)
 	upPolls = 0
@@ -169,7 +278,7 @@ Function WhenUp()
 	player.RestoreValue(Rads, RestoreAll)
 	round = Countdown
 	countdownLeft = CountdownSeconds as int
-	Debug.Trace(self + " SandboxRoom arena zone: up after " + upPolls + " checks")
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": up after " + upPolls + " checks")
 	StartTimer(1.0, CountdownTimer)
 EndFunction
 
@@ -177,33 +286,166 @@ Function Tick()
 	countdownLeft -= 1
 	If countdownLeft <= 0
 		Debug.Notification("Fight!")
+		frozenByButton = false
 		StartRound()
 		Return
 	EndIf
 	If countdownLeft == (CountdownSeconds as int) - MessageAfter
-		Debug.Trace(self + " SandboxRoom arena zone: knockout message")
-		Debug.Notification("Knockout #" + knockouts + " after " + lastRound + " seconds. Next round in " + countdownLeft + " seconds: leave the arena to stop.")
+		Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": knockout message")
+		Debug.Notification("Knockout #" + knockouts + " after " + lastRound + " seconds. Next round in " + countdownLeft + " seconds: leave the " + ZoneName + " to stop.")
 	ElseIf countdownLeft == 5 || countdownLeft <= 3
 		Debug.Notification(countdownLeft + "...")
 	EndIf
 	StartTimer(1.0, CountdownTimer)
 EndFunction
 
-; A new spawn: remembered, and frozen or awake to match the player and the round.
+; A new spawn: its factions and aggression remembered, then frozen or awake, enemy or at peace, to match the player
+; and the round.
 Function Track(ObjectReference akRef)
 	If spawned == None
 		spawned = new ObjectReference[0]
+		masks0 = new int[0]
+		masks1 = new int[0]
+		masks2 = new int[0]
+		aggro = new float[0]
 	EndIf
-	If spawned.Length >= 128
-		spawned.Remove(0)  ; Papyrus arrays stop at 128: forget the oldest (it stays in the world)
+	If spawned.Length >= 120
+		Forget(0)  ; Papyrus arrays stop at 128: forget the oldest (it stays in the world)
 	EndIf
-	spawned.Add(akRef)
-	Debug.Trace(self + " SandboxRoom arena zone: tracking " + akRef + ", player inside = " + inside)
 	Actor a = akRef as Actor
+	spawned.Add(akRef)
+	masks0.Add(0)
+	masks1.Add(0)
+	masks2.Add(0)
 	If a
-		a.EnableAI(inside && round == Fighting)
+		aggro.Add(a.GetValue(Aggression))
+		RememberFactions(a, spawned.Length - 1)
+	Else
+		aggro.Add(0.0)
+	EndIf
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": tracking " + akRef + ", player inside = " + inside)
+	If a
+		a.EnableAI(Awake())
+		If peaceful
+			MakePeaceful(a, spawned.Length - 1)
+		EndIf
 	EndIf
 EndFunction
+
+Function Forget(int aiIndex)
+	spawned.Remove(aiIndex)
+	masks0.Remove(aiIndex)
+	masks1.Remove(aiIndex)
+	masks2.Remove(aiIndex)
+	aggro.Remove(aiIndex)
+EndFunction
+
+; Faction memberships as bits, with plain arithmetic (vanilla Papyrus has no bit operations; F4SE's are not used).
+int Function Pow2(int aiBit) global
+	int v = 1
+	int i = 0
+	While i < aiBit
+		v *= 2
+		i += 1
+	EndWhile
+	Return v
+EndFunction
+
+int Function MaskOf(int aiIndex, int aiFaction)
+	If aiFaction < 31
+		Return masks0[aiIndex]
+	ElseIf aiFaction < 62
+		Return masks1[aiIndex]
+	EndIf
+	Return masks2[aiIndex]
+EndFunction
+
+bool Function HasBit(int aiIndex, int aiFaction)
+	Return (MaskOf(aiIndex, aiFaction) / Pow2(aiFaction % 31)) % 2 == 1
+EndFunction
+
+Function SetBit(int aiIndex, int aiFaction)
+	If HasBit(aiIndex, aiFaction)
+		Return
+	EndIf
+	int add = Pow2(aiFaction % 31)
+	If aiFaction < 31
+		masks0[aiIndex] = masks0[aiIndex] + add
+	ElseIf aiFaction < 62
+		masks1[aiIndex] = masks1[aiIndex] + add
+	Else
+		masks2[aiIndex] = masks2[aiIndex] + add
+	EndIf
+EndFunction
+
+Function RememberFactions(Actor akActor, int aiIndex)
+	int n = TeamFactions.GetSize()
+	int f = 0
+	While f < n && f < 31 * MaskInts
+		Faction fac = TeamFactions.GetAt(f) as Faction
+		If fac && akActor.IsInFaction(fac)
+			SetBit(aiIndex, f)
+		EndIf
+		f += 1
+	EndWhile
+EndFunction
+
+; Peace (player out of the zone) or war (player in it) for every spawn still standing.
+Function SetPeace(bool abPeace)
+	peaceful = abPeace
+	int i = 0
+	While spawned && i < spawned.Length
+		Actor a = spawned[i] as Actor
+		If a && !a.IsDead()
+			If abPeace
+				MakePeaceful(a, i)
+			Else
+				MakeHostile(a, i)
+			EndIf
+		EndIf
+		i += 1
+	EndWhile
+EndFunction
+
+Function MakePeaceful(Actor akActor, int aiIndex)
+	akActor.StopCombat()
+	akActor.RemoveFromAllFactions()
+	akActor.AddToFaction(PeaceFaction)
+	akActor.SetValue(Aggression, 0)
+	RegisterForHitEvent(akActor)  ; shot while at peace: back to its factions (OnHit)
+EndFunction
+
+Function MakeHostile(Actor akActor, int aiIndex)
+	UnregisterForHitEvent(akActor)
+	akActor.RemoveFromAllFactions()
+	bool any = false
+	int n = TeamFactions.GetSize()
+	int f = 0
+	While f < n && f < 31 * MaskInts
+		If HasBit(aiIndex, f)
+			Faction fac = TeamFactions.GetAt(f) as Faction
+			If fac
+				akActor.AddToFaction(fac)
+				any = true
+			EndIf
+		EndIf
+		f += 1
+	EndWhile
+	If !any
+		akActor.AddToFaction(HostileFaction)
+	EndIf
+	akActor.SetValue(Aggression, aggro[aiIndex])
+EndFunction
+
+; A peaceful spawn was hit (by the player, a companion or a stray blast): it is an enemy again, still frozen, so
+; killing it is not a crime and companions do not mind.
+Event OnHit(ObjectReference akTarget, ObjectReference akAggressor, Form akSource, Projectile akProjectile, bool abPowerAttack, bool abSneakAttack, bool abBashAttack, bool abHitBlocked, string apMaterial)
+	int i = spawned.Find(akTarget)
+	Actor a = akTarget as Actor
+	If i >= 0 && a && peaceful
+		MakeHostile(a, i)
+	EndIf
+EndEvent
 
 Function SetAI(bool abOn)
 	int i = 0
@@ -220,12 +462,17 @@ Function RemoveAll()
 	int i = 0
 	While spawned && i < spawned.Length
 		If spawned[i]
+			UnregisterForHitEvent(spawned[i])
 			spawned[i].Disable()
 			spawned[i].Delete()
 		EndIf
 		i += 1
 	EndWhile
 	spawned = new ObjectReference[0]
+	masks0 = new int[0]
+	masks1 = new int[0]
+	masks2 = new int[0]
+	aggro = new float[0]
 EndFunction
 
 Function KillAll()
@@ -233,6 +480,9 @@ Function KillAll()
 	While spawned && i < spawned.Length
 		Actor a = spawned[i] as Actor
 		If a && !a.IsDead()
+			If peaceful
+				MakeHostile(a, i)  ; killed as an enemy: no crime, no companion disapproval
+			EndIf
 			a.EnableAI(true)  ; a frozen actor does not ragdoll
 			a.Kill()
 		EndIf

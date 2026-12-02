@@ -35,12 +35,22 @@ A firing lane facing four bays walled off from each other, floor to ceiling.
 
 THE ARENA
 Through the door under the ARENA sign.
-- A lobby of spawn terminals: Base Game, Automatron, Far Harbor and Nuka-World.
-- Pick a group (Humans, Synths and Robots, Super Mutants, Creatures, Legendaries), pick an enemy, then pick how many: 1 to 10. Each lands at a random spot in the arena.
+- A lobby of spawn terminals: Base Game, Automatron, Far Harbor, Nuka-World and Modded.
+- Pick a group, an enemy, its weapons if it carries any (new in 1.3: Mixed, Ranged only or Melee only), then how many: 1, 2, 5 or 10. Each lands at a random spot in the arena.
 - A large open space with rocks, mounds and dead trees, no buildings, and railed balconies at two heights to shoot from.
 - Enemies stay frozen while you are outside the arena and wake up the moment you walk in, and freeze again when you leave. They can't follow you out of the arena: step back into the lobby to catch your breath.
 - Rounds (new in 1.1): you can't die in the arena. Going down ends the round: the enemies still standing freeze, healed, back at their spawn points, and you are healed. Once you are up, a message tells you which knockout it was and how long you lasted, and the next round starts 13 seconds later. Walk out into the lobby to stop.
+- Freeze button (new in 1.3): the red sign facing the doors. Shoot it to freeze the enemies, and again to wake them.
+- Out of the arena they are not enemies (new in 1.3): crafting, waiting and sleeping work in the lobby and the hall. You can still shoot them, with no crime.
 - "Kill everything spawned" and "Remove everything spawned" clean up.
+- Modded enemies terminal (new in 1.3): ten empty slots for mod authors (form list SBR_ModdedEnemies, filled in FO4Edit).
+
+THE ISLAND (new in 1.3)
+Through the door under THE ISLAND sign in the arena lobby.
+- An outdoor arena: a round, flat island in an endless sea, always a sunny afternoon.
+- An Institute-style building with the spawn terminals, a Weather terminal and the door back. Enemies freeze while you are inside it. Stairs lead to the roof.
+- Shacks, barricades, trees and rocks for cover, and a floating freeze button.
+- Weather terminal: Commonwealth, Far Harbor and Nuka-World weathers, plus ten modded slots (SBR_ModdedWeathers). Leaving puts the weather and clock back.
 
 PERKS & STATS (new in 1.1)
 Through the door under the PERKS & STATS sign on the north wall: six terminals in a row.
@@ -70,26 +80,22 @@ REQUIREMENTS
 - A light plugin: it doesn't use up a load order slot.
 
 COMPATIBILITY
-- Everything happens in its own new interior cell. The mod does not edit any vanilla records, except the navmesh info map that every mod adding a navmesh has to touch.
+- Everything happens in its own new interior cell and island worldspace. The mod does not edit any vanilla records, except the navmesh info map that every mod adding a navmesh has to touch.
 - Load order: anywhere.
 - Safe to add to an existing save.
 
 CHANGELOG
-1.2.0
-- New: Lighting terminal: set every light in the room to 20, 40, 60, 80 or 100%. 60% is the new default; 100% is the old lighting. Without an ENB the room was too bright, and it drowned out face-lighting mods.
-- No more fog in the room: the far end of the hall and of the arena are now clear.
-1.1.0
-- New: Perks & Stats room: S.P.E.C.I.A.L., perks, perk points, level and faction relations. The faction menus show where each faction stands.
-- New: Hack and Lock Practice room: locks and terminals, Novice to Master, that lock themselves again after every try, and a never-empty bobby pin chest.
-- New: arena rounds: you can't die in the arena; a knockout resets the round, and the next one starts 13 seconds after you are up.
-- New: safety net on the holotape (off by default): going down anywhere brings you to the room, healed.
-- Companions (Dogmeat too) come with you when you teleport, straight away.
-- Characters are now lit properly in the room. It was lit evenly from every side, which flattened faces.
-- Arena: "Brotherhood of Steel (hostile)" and "Institute (hostile)" now spawn (they used to spawn nothing unless the story had already turned those factions against you) and they always fight you.
-- Weapon cabinets no longer hold stray ammo (the game slips a few rounds in with every weapon in a container). All ammo, the DLC's included, is in the Ammo cabinet.
-- Removed a few NPC and quest weapons that had slipped into the cabinets: the Contraptions firework mortar's shells, a quest nuke, the Suicider's mini nuke, a turret's alien blaster and some placeholders.
-1.0.0
-- First release. (An Xbox update to 1.0.0 fixed the signs showing pink.)
+1.3.0
+- New: weapon choice for armed enemies (Mixed, Ranged only, Melee only). Counts are 1, 2, 5 or 10.
+- New: freeze button in the arena.
+- New: spawns are not hostile outside the arena: crafting, waiting and sleeping work. No crime for killing them.
+- New: The Island, an outdoor arena with a Weather terminal.
+- New: Modded enemies and Modded weather slots for mod authors.
+- The holotape can be crafted for free at a chemistry station.
+
+1.2.0: Lighting terminal (20-100%, 60% by default); no fog in the room.
+1.1.0: Perks & Stats room, Hack and Lock Practice, arena rounds, safety net, companions teleport with you, better room lighting, hostile Brotherhood and Institute spawns fixed, cabinet clean-up.
+1.0.0: First release.
 
 UNINSTALLING
 Turn the safety net off (holotape), teleport out, and use "Remove everything spawned" on the arena terminals if you spawned anything. Then remove the mod. As with any scripted mod, uninstalling mid-playthrough is at your own risk: keep a save from before you installed it.

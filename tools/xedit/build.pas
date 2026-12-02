@@ -19,13 +19,23 @@
                                              100 Master), parent=EDID (enable parent: a reference placed earlier
                                              in the same cell), disabled (initially disabled)
     prune    | CELL | PREFIX                 delete this plugin's refs in CELL whose editor IDs start with PREFIX
-                                             and that no ref operation above placed (taken out of the spec)
+                                             and that no ref operation above placed (taken out of the spec); run
+                                             it once per cell, after the spec's last ref operation
     unref    | EDID | CELL                   delete a placed reference if it exists
     prunerecords | PREFIX                    delete this plugin's records (not references) whose editor IDs
                                              start with PREFIX and that no copy/new operation above made
     items    | EDID | TOKEN*COUNT ; ...      replace a container's inventory
     formlist | EDID | TOKEN,TOKEN,...        replace a form list's forms
     menuclear| EDID                          remove a terminal's menu items
+    wcell    | EDID | WORLD | X | Y          an exterior cell of worldspace WORLD at grid X,Y (made if missing, found
+                                             by editor ID); X "P" makes the worldspace's persistent cell, where a
+                                             worldspace's persistent references go
+    land     | CELL | TEX,TEX,TEX,TEX | VHGT | VNML | VCLR   the landscape of an exterior cell (made if missing):
+                                             a base texture per quadrant (bottom left, bottom right, top left, top
+                                             right) and the height, normal and vertex colour data as hex bytes
+    leveled  | EDID | TOKEN*LEVEL*COUNT ; ...   replace a leveled list's entries
+    teleport | DOOR | OTHER | X Y Z | RZ     make a placed door a load door to OTHER (a placed door), arriving at
+                                             X Y Z facing RZ
     menu     | EDID | ID | TEXT | SUBMENU | CONDITION   append a terminal menu item. SUBMENU: a TERM, or "-" for
                                              an item that runs and redisplays the same menu.
                                              CONDITION: "-" or FUNCTION:PARAM:VALUE, run on the player
@@ -49,7 +59,7 @@ const
                                                               // have conditions
 
 var
-  log, cache, refIdx, touched, made: TStringList;
+  log, cache, refIdx, touched, made, indexed: TStringList;
   cur, refCell: IInterface;
   nErr, nOk: integer;
 
@@ -87,8 +97,9 @@ begin
       Result := FileByIndex(i);
 end;
 
-// Depth-first search for a record by editor ID under a group. Interior cell blocks are always searched;
-// the placed references under each cell only when refs is true (the game masters hold millions of them).
+// Depth-first search for a record by editor ID under a group. Interior cell blocks and a worldspace's cell blocks
+// are always searched; the placed references under each cell only when refs is true (the game masters hold
+// millions of them).
 function FindInGroup(g: IInterface; edid: string; refs: boolean): IInterface;
 var
   i: integer;
@@ -98,7 +109,7 @@ begin
   for i := 0 to ElementCount(g) - 1 do begin
     e := ElementByIndex(g, i);
     if Signature(e) = 'GRUP' then begin
-      if refs or (GroupType(e) = 2) or (GroupType(e) = 3) then
+      if refs or ((GroupType(e) >= 1) and (GroupType(e) <= 5)) then
         Result := FindInGroup(e, edid, refs);
     end
     else if SameText(EditorID(e), edid) then
@@ -119,7 +130,9 @@ begin
     if Signature(g) <> 'GRUP' then
       Continue;
     Result := MainRecordByEditorID(g, edid);
-    if not Assigned(Result) and (Pos('CELL', Name(g)) > 0) then
+    // worldspaces only in the plugin itself (its island): the masters' hold thousands of exterior cells
+    if not Assigned(Result) and ((Pos('CELL', Name(g)) > 0) or
+        ((Pos('WRLD', Name(g)) > 0) and SameText(ExtractFileExt(GetFileName(f)), '.esp'))) then
       Result := FindInGroup(g, edid, SameText(ExtractFileExt(GetFileName(f)), '.esp'));
     if Assigned(Result) then
       Exit;
@@ -252,6 +265,8 @@ begin
   end;
   cache.Clear;
   refCell := nil;
+  refIdx.Clear;
+  indexed.Clear;
 end;
 
 procedure OpCopy(src, edid: string);
@@ -329,8 +344,11 @@ begin
   sl.Free;
 end;
 
-// Placed references of the current plugin's version of one cell, by editor ID (built once per cell: searching
-// the cell for every reference is quadratic and the room has well over a thousand of them).
+// Placed references of the current plugin's version of the cells used so far, by editor ID (each cell indexed
+// once: searching the cell for every reference is quadratic and the room has well over a thousand of them). One
+// index for all cells (1.3, the island's cells): editor IDs are unique across them, and the references this run
+// placed (touched) are remembered across cell switches, so a prune never removes what was placed in an earlier
+// stretch of the same cell.
 procedure IndexGroup(g: IInterface);
 var
   i: integer;
@@ -346,12 +364,14 @@ begin
 end;
 
 procedure UseCell(cell: IInterface);
+var
+  key: string;
 begin
-  if Assigned(refCell) and Equals(refCell, cell) then
-    Exit;
   refCell := cell;
-  refIdx.Clear;
-  touched.Clear;
+  key := IntToHex(GetLoadOrderFormID(cell), 8);
+  if indexed.IndexOf(key) >= 0 then
+    Exit;
+  indexed.Add(key);
   IndexGroup(ChildGroup(cell));
 end;
 
@@ -398,9 +418,17 @@ begin
   cell := InCur(cell);
   UseCell(cell);
   i := refIdx.IndexOf(edid);
-  if i >= 0 then
-    r := ObjectToElement(refIdx.Objects[i])
-  else begin
+  if i >= 0 then begin
+    r := ObjectToElement(refIdx.Objects[i]);
+    // placed in another cell by an earlier build (moved across a cell border outdoors): placed again
+    if not Equals(ChildrenOf(GetContainer(r)), cell) then begin
+      log.Add('moved to another cell: ' + edid);
+      refIdx.Delete(i);
+      Remove(r);
+      i := -1;
+    end;
+  end;
+  if i < 0 then begin
     r := Add(cell, 'REFR', True);
     SetEditorID(r, edid);
     if Opt(opts, 'persistent') <> '' then
@@ -463,10 +491,13 @@ begin
   cell := Rec(cellId);
   if not Assigned(cell) then
     Exit;
-  UseCell(InCur(cell));
+  cell := InCur(cell);
+  UseCell(cell);
   for i := refIdx.Count - 1 downto 0 do
     if (Copy(refIdx[i], 1, Length(prefix)) = prefix) and (touched.IndexOf(refIdx[i]) < 0) then begin
       r := ObjectToElement(refIdx.Objects[i]);
+      if not Equals(ChildrenOf(GetContainer(r)), cell) then
+        Continue;  // another cell's: its own prune decides
       log.Add('removed ' + refIdx[i]);
       refIdx.Delete(i);
       Remove(r);
@@ -487,7 +518,7 @@ begin
       Continue;
     sig := Signature(r);
     edid := EditorID(r);
-    if (sig = 'REFR') or (sig = 'ACHR') or (sig = 'CELL') or (sig = 'NAVM') or (sig = 'WRLD') then
+    if (sig = 'REFR') or (sig = 'ACHR') or (sig = 'CELL') or (sig = 'NAVM') or (sig = 'WRLD') or (sig = 'LAND') then
       Continue;
     if (Copy(edid, 1, Length(prefix)) <> prefix) or (made.IndexOf(edid) >= 0) then
       Continue;
@@ -497,6 +528,180 @@ begin
     log.Add('removed record ' + sig + ' ' + edid);
     Remove(r);
   end;
+end;
+
+// Remove this file's navmeshes whose object IDs lie in FROM..TO (hex), and their entries in the navmesh info map
+// (NAVI): to throw away a navmesh before generating it again in the Creation Kit.
+procedure OpDropNavm(fromHex, toHex: string);
+var
+  i, j, lo, hi, id: integer;
+  r, navi, infos, entry: IInterface;
+  // r: the NAVI record, then each entry's navmesh, then each record of the file
+begin
+  lo := StrToInt('$' + fromHex);
+  hi := StrToInt('$' + toHex);
+  for i := RecordCount(cur) - 1 downto 0 do begin
+    r := RecordByIndex(cur, i);
+    if Signature(r) = 'NAVI' then begin
+      navi := r;
+      infos := ElementByPath(navi, 'Navigation Map Infos');
+      for j := ElementCount(infos) - 1 downto 0 do begin
+        entry := ElementByIndex(infos, j);
+        r := LinksTo(ElementByPath(entry, 'Navigation Mesh'));
+        if not Assigned(r) then
+          Continue;
+        id := FormID(r) and $FFFFFF;
+        if (Signature(r) = 'NAVM') and Equals(GetFile(MasterOrSelf(r)), cur) and (id >= lo) and (id <= hi) then begin
+          log.Add(Format('removed navmesh info %x', [id]));
+          RemoveElement(infos, entry);
+        end;
+      end;
+    end;
+  end;
+  for i := RecordCount(cur) - 1 downto 0 do begin
+    r := RecordByIndex(cur, i);
+    id := FormID(r) and $FFFFFF;
+    if (Signature(r) = 'NAVM') and IsMaster(r) and Equals(GetFile(r), cur) and (id >= lo) and (id <= hi) then begin
+      log.Add(Format('removed navmesh %x', [id]));
+      Remove(r);
+    end;
+  end;
+end;
+
+// An exterior cell (or with X = 'P' the worldspace's persistent cell), found by editor ID or made.
+procedure OpWCell(edid, world, x, y: string);
+var
+  w, c: IInterface;
+begin
+  made.Add(edid);
+  if Assigned(FindInFile(cur, edid)) then
+    Exit;
+  w := Rec(world);
+  if not Assigned(w) then
+    Exit;
+  w := InCur(w);
+  if x = 'P' then
+    c := Add(w, 'CELL[P]', True)
+  else
+    c := Add(w, 'CELL[' + x + ',' + y + ']', True);
+  if not Assigned(c) then begin
+    Err('cannot make cell ' + edid);
+    Exit;
+  end;
+  SetEditorID(c, edid);
+  Remember(edid, c);
+  log.Add('new cell ' + edid);
+end;
+
+function CellLand(cell: IInterface): IInterface;
+var
+  g: IInterface;
+  i: integer;
+begin
+  Result := nil;
+  g := FindChildGroup(ChildGroup(cell), 9, cell);
+  for i := 0 to ElementCount(g) - 1 do
+    if Signature(ElementByIndex(g, i)) = 'LAND' then
+      Result := ElementByIndex(g, i);
+end;
+
+procedure OpLand(cellId, textures, vhgt, vnml, vclr: string);
+var
+  cell, land, lay, e: IInterface;
+  tex: TStringList;
+  k: integer;
+begin
+  cell := Rec(cellId);
+  if not Assigned(cell) then
+    Exit;
+  cell := InCur(cell);
+  land := CellLand(cell);
+  if not Assigned(land) then begin
+    land := Add(cell, 'LAND', True);
+    log.Add('new landscape ' + cellId);
+  end;
+  if not Assigned(ElementByPath(land, 'DATA')) then
+    Add(land, 'DATA', True);
+  SetElementEditValues(land, 'DATA', '11111');
+  if not Assigned(ElementByPath(land, 'VNML')) then
+    Add(land, 'VNML', True);
+  SetElementEditValues(land, 'VNML', vnml);
+  if not Assigned(ElementByPath(land, 'VHGT')) then
+    Add(land, 'VHGT', True);
+  SetElementEditValues(land, 'VHGT', vhgt);
+  if not Assigned(ElementByPath(land, 'VCLR')) then
+    Add(land, 'VCLR', True);
+  SetElementEditValues(land, 'VCLR', vclr);
+  RemoveElement(land, 'Layers');
+  lay := Add(land, 'Layers', True);
+  tex := TStringList.Create;
+  tex.Delimiter := ',';
+  tex.StrictDelimiter := True;
+  tex.DelimitedText := textures;
+  for k := 0 to 3 do begin
+    if k = 0 then
+      e := ElementByIndex(lay, 0)
+    else
+      e := ElementAssign(lay, HighInteger, nil, False);
+    SetElementEditValues(e, 'BTXT\Texture', Value(Trim(tex[k])));
+    SetElementEditValues(e, 'BTXT\Quadrant', IntToStr(k));
+    SetElementEditValues(e, 'BTXT\Layer', '-1');
+  end;
+  tex.Free;
+end;
+
+// A leveled list's entries: TOKEN*LEVEL*COUNT separated by ';'.
+procedure OpLeveled(edid, list: string);
+var
+  r, entries, it: IInterface;
+  sl, parts: TStringList;
+  i: integer;
+begin
+  r := Rec(edid);
+  if not Assigned(r) then
+    Exit;
+  r := InCur(r);
+  RemoveElement(r, 'Leveled List Entries');
+  sl := TStringList.Create;
+  sl.Delimiter := ';';
+  sl.StrictDelimiter := True;
+  sl.DelimitedText := list;
+  parts := TStringList.Create;
+  parts.Delimiter := '*';
+  parts.StrictDelimiter := True;
+  entries := Add(r, 'Leveled List Entries', True);
+  for i := 0 to sl.Count - 1 do begin
+    parts.DelimitedText := Trim(sl[i]);
+    if i = 0 then
+      it := ElementByIndex(entries, 0)
+    else
+      it := ElementAssign(entries, HighInteger, nil, False);
+    SetElementEditValues(it, 'LVLO\Reference', Value(Trim(parts[0])));
+    SetElementEditValues(it, 'LVLO\Level', Trim(parts[1]));
+    SetElementEditValues(it, 'LVLO\Count', Trim(parts[2]));
+  end;
+  log.Add(Format('%s: %d entries', [edid, ElementCount(entries)]));
+  parts.Free;
+  sl.Free;
+end;
+
+// A load door: DOOR leads to OTHER, the player arriving at X Y Z facing RZ (degrees).
+procedure OpTeleport(edid, other, pos, rz: string);
+var
+  r, o: IInterface;
+begin
+  r := Rec(edid);
+  o := Rec(other);
+  if not Assigned(r) or not Assigned(o) then
+    Exit;
+  if not Assigned(ElementByPath(r, 'XTEL')) then
+    Add(r, 'XTEL', True);
+  SetElementEditValues(r, 'XTEL\Door', IntToHex(GetLoadOrderFormID(o), 8));
+  SetXYZ(r, 'XTEL\Position/Rotation\Position', pos);
+  SetXYZ(r, 'XTEL\Position/Rotation\Rotation', '0 0 ' + rz);
+  log.Add(edid + ' teleports to ' + GetElementEditValues(r, 'XTEL\Door') + ' at ' +
+    GetElementEditValues(r, 'XTEL\Position/Rotation\Position\X') + ',' +
+    GetElementEditValues(r, 'XTEL\Position/Rotation\Position\Y'));
 end;
 
 procedure OpHeader(path, v: string);
@@ -909,6 +1114,7 @@ begin
   cache := TStringList.Create;
   refIdx := TStringList.Create;
   touched := TStringList.Create;
+  indexed := TStringList.Create;
   made := TStringList.Create;
   touched.Sorted := True;
   touched.Duplicates := dupIgnore;
@@ -931,8 +1137,13 @@ begin
     else if op = 'unref' then OpUnref(Field(line, 1), Field(line, 2))
     else if op = 'prune' then OpPrune(Field(line, 1), Field(line, 2))
     else if op = 'prunerecords' then OpPruneRecords(Field(line, 1))
+    else if op = 'dropnavm' then OpDropNavm(Field(line, 1), Field(line, 2))
     else if op = 'items' then OpItems(Field(line, 1), Field(line, 2))
     else if op = 'formlist' then OpFormList(Field(line, 1), Field(line, 2))
+    else if op = 'wcell' then OpWCell(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4))
+    else if op = 'land' then OpLand(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5))
+    else if op = 'leveled' then OpLeveled(Field(line, 1), Field(line, 2))
+    else if op = 'teleport' then OpTeleport(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4))
     else if op = 'menuclear' then OpMenuClear(Field(line, 1))
     else if op = 'menu' then OpMenu(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5))
     else if op = 'body' then OpBody(Field(line, 1), Field(line, 2), Field(line, 3))

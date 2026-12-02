@@ -83,14 +83,16 @@ DOOR_SILL_LIFT = 1                         # doorway wall pieces sit this far up
 # Navmesh generation: build with SBR_NAVCUT=1 (adds walls over the arena doorways), generate the navmesh in the
 # Creation Kit, save, then build normally (the walls go; the navmesh stays cut, the arena an island).
 NAVCUT = os.environ.get('SBR_NAVCUT') == '1'
+DROP_NAVM = os.environ.get('SBR_DROPNAVM', '')
 
 # The wing: lobby (terminals), then the AI arena through a door on each side of them.
 LX0, LX1, LY0, LY1 = -256, 1536, -1536, -1024
 AX0, AX1, AY0, AY1 = -1536, 4608, -5632, -1536
 WING_DOORS_X = [128, 1152]
 AI_TERMINAL_Y = LY0 + 106                  # against the lobby's south wall, facing the hall door
-AI_TERMINAL_X = 310                        # base game's; the add-ons' follow at 220 apart (Dlc.ai_terminal_x),
-                                           # the row centred on the hall door between the two arena doors
+AI_TERMINAL_X, AI_TERMINAL_PITCH = 260, 190  # base game's; the add-ons' follow (Dlc.ai_terminal_x), then the Modded
+                                           # one (1.3): the row centred on the hall door between the two arena doors
+MODDED_TERMINAL_X = AI_TERMINAL_X + 4 * AI_TERMINAL_PITCH
 # Arena rounds (ArenaZoneScript): the player cannot die in the arena; going down ends the round, the enemies freeze
 # back at their spawn points, healed, and the next round starts ROUND_COUNTDOWN seconds after the player is up. The
 # holotape's safety net (SafetyNetScript, off by default) does the same anywhere: going down brings the player to the
@@ -148,7 +150,7 @@ ARENA_SPAWNS = [(0, -2700), (1500, -2550), (3000, -2700), (600, -3700), (2300, -
 # (base, x, y, z, rotation): mounds, outcrops, boulders and dead trees; the spawn points stay in the open
 TERRAIN = [
     ('RockCliff07', -1300, -5300, -300, 45), ('QryMoundRocksTall03dirtyALL', 4100, -5200, -40, 200),
-    ('QryMoundLargeGravel01dirtyALL', 1400, -5250, -60, 10), ('QryMoundRocksTall01dirtyALL', -200, -4600, -40, 0),
+    ('QryMoundLargeGravel01dirtyALL', 2500, -5300, -60, 10), ('QryMoundRocksTall01dirtyALL', -200, -4600, -40, 0),
     ('QryMoundRocksTall03dirtyALL', 4000, -3000, -40, 90), ('QryMoundRocksMed01dirtyALL', 800, -3000, 0, 30),
     ('QryMoundRocksMed03dirtyALL', 2600, -3100, 0, 120), ('QryMoundRocksLow01dirtyALL', -1000, -2500, 0, 0),
     ('QryMoundRocksLow04dirtyALL', 2200, -4300, 0, 60), ('CaveMoundDirtHill02', 3000, -4300, 0, 0),
@@ -375,7 +377,7 @@ class Dlc:
 
 
 DLCS = [
-    Dlc('Automatron', 'Automatron', 'DLCRobot.esm', AI_TERMINAL_X + 220,
+    Dlc('Automatron', 'Automatron', 'DLCRobot.esm', AI_TERMINAL_X + AI_TERMINAL_PITCH,
         stations=[('@WorkbenchRobot', 100, FACE_SOUTH)],
         spawns=[('Rust Devil robot', 'DLC01LCharBotRaiderBot_Random'),
                 ('Rust Devil assaultron', 'DLC01LCharBotRaiderAssaultron'),
@@ -390,7 +392,7 @@ DLCS = [
                 ('Legendary robobrain', 'DLC01LCharMechRoboBrainLegendary'),
                 ('Legendary sentry bot', 'DLC01LCharMechSentryLegendary'),
                 ('Legendary Rust Devil', 'DLC01_LCharRaiderLegendary')]),
-    Dlc('FarHarbor', 'Far Harbor', 'DLCCoast.esm', AI_TERMINAL_X + 440,
+    Dlc('FarHarbor', 'Far Harbor', 'DLCCoast.esm', AI_TERMINAL_X + 2 * AI_TERMINAL_PITCH,
         spawns=[('Fog crawler', 'DLC03_LCharFogCrawler'),
                 ('Gulper', 'DLC03_LCharGulper'),
                 ('Angler', 'DLC03_LCharAngler'),
@@ -405,7 +407,7 @@ DLCS = [
                 ('Legendary gulper', 'DLC03_LCharGulperLegendary'),
                 ('Legendary angler', 'DLC03_LCharAnglerLegendary'),
                 ('Legendary trapper', 'DLC03_LCharTrapperLegendary')]),
-    Dlc('NukaWorld', 'Nuka-World', 'DLCNukaWorld.esm', AI_TERMINAL_X + 660,
+    Dlc('NukaWorld', 'Nuka-World', 'DLCNukaWorld.esm', AI_TERMINAL_X + 3 * AI_TERMINAL_PITCH,
         stations=[('@DLC04_WorkbenchSodaMachine_Freestanding_Quantum', -1380, FACE_SOUTH)],
         spawns=[('Disciple', 'DLC04_LCharRaiderDisciple'),
                 ('Operator', 'DLC04_LCharRaiderOperator'),
@@ -470,7 +472,91 @@ HOSTILE_SPAWNS = {'SBR_LCharHostileBOS': 'LCharHostileBOS', 'SBR_LCharHostileINS
 HOSTILE_FACTION = 'SBR_HostileFaction'
 
 MENU_REMOVE_ALL, MENU_KILL_ALL = 900, 901
-SPAWN_COUNT_MAX = 10                       # arena "how many" menus offer 1 to this many (SpawnTerminalScript.MaxCount)
+SPAWN_COUNTS = [1, 2, 5, 10]               # "how many" menus (1.3; item ID = count, at most SpawnTerminalScript.MaxCount)
+
+# Weapons (1.3): an armed enemy's spawn menu offers Mixed weapons, Ranged only and Melee only. The game's own lists
+# where it has them (raiders, gunners' mixed, super mutants); the rest are made: a melee (or ranged) version is a copy
+# of a "shell" actor of that group (for its outfit), templated on the group's list for everything but its inventory,
+# which is the game's melee (or ranged) weapon list; a mixed list is two of the group's list to one melee version.
+RAIDER_MELEE, GUNNER_MELEE, MUTANT_MELEE = 'LLI_Raider_Melee', 'LLI_Gunner_Melee', 'LLI_Supermutant_Melee'
+ACTOR_TEMPLATE_FLAGS = '1111111101111'     # Use Template Actors: everything but Inventory
+
+
+@dataclass
+class Armed:
+    base: str                    # the group's list the made versions are templated on
+    shell: str = ''              # actor copied for a made version
+    melee_lli: str = ''
+    mixed: str = ''              # the game's lists, if it has them ('': made)
+    ranged: str = ''
+    melee: str = ''
+    ranged_lli: str = ''
+
+
+# keyed by the leveled list in the spawn menus
+ARMED = {
+    'LCharRaiderMixedEquipment': Armed('LCharRaider', mixed='LCharRaiderMixedEquipment', ranged='LCharRaider',
+                                       melee='LCharRaiderMelee'),
+    'LCharGunnerMixedWeapons': Armed('LCharGunner', 'EncGunner01MeleeTemplate', GUNNER_MELEE,
+                                     mixed='LCharGunnerMixedWeapons', ranged='LCharGunner'),
+    'LCharTriggerman': Armed('LCharTriggerman', 'EncTriggerman01', RAIDER_MELEE, ranged='LCharTriggerman'),
+    'LCharChildrenofAtom': Armed('LCharChildrenofAtom', 'EncChildrenOfAtom01Template', RAIDER_MELEE,
+                                 ranged='LCharChildrenofAtom'),
+    'LCharScavenger': Armed('LCharScavenger', 'EncWorkshopNPCMaleGuard01Template', RAIDER_MELEE,
+                            ranged='LCharScavenger'),
+    'SBR_LCharHostileBOS': Armed('SBR_LCharHostileBOS', 'EncBoSSoldier02', GUNNER_MELEE, ranged='SBR_LCharHostileBOS'),
+    'SBR_LCharHostileINST': Armed('SBR_LCharHostileINST', 'EncSynth02Template', GUNNER_MELEE,
+                                  ranged='SBR_LCharHostileINST'),
+    'LCharSynth': Armed('LCharSynth', 'EncSynth02Template', GUNNER_MELEE, ranged='LCharSynth'),
+    'LCharSynthCourser': Armed('LCharSynthCourser', 'EncSynthCourser01Template', GUNNER_MELEE,
+                               ranged='LCharSynthCourser'),
+    'LCharSupermutantMixedWeapons': Armed('LCharSuperMutantAllRanged', mixed='LCharSupermutantMixedWeapons',
+                                          ranged='LCharSuperMutantAllRanged', melee='LCharSuperMutantMelee'),
+    'LCharRaiderLegendary': Armed('LCharRaiderLegendary', 'EncRaider01Template', RAIDER_MELEE,
+                                  mixed='LCharRaiderLegendary', ranged_lli='LLI_Raider_Weapons'),
+    'LCharGunnerLegendary': Armed('LCharGunnerLegendary', 'EncGunner01MeleeTemplate', GUNNER_MELEE,
+                                  ranged='LCharGunnerLegendary'),
+    'LCharSynthLegendary': Armed('LCharSynthLegendary', 'EncSynth02Template', GUNNER_MELEE,
+                                 ranged='LCharSynthLegendary'),
+    'LCharSuperMutantAllLegendary': Armed('LCharSuperMutantAllLegendary', 'EncSuperMutant01Melee', MUTANT_MELEE,
+                                          ranged='LCharSuperMutantAllLegendary'),
+    'DLC01_LCharRaiderLegendary': Armed('DLC01_LCharRaiderLegendary', 'DLC01_EncRaider01Template', RAIDER_MELEE,
+                                        ranged='DLC01_LCharRaiderLegendary'),
+    'DLC03_LCharTrapper': Armed('DLC03_LCharTrapper', 'DLC03EncTrapper01Template', RAIDER_MELEE,
+                                ranged='DLC03_LCharTrapper'),
+    'DLC03_LCharTrapperLegendary': Armed('DLC03_LCharTrapperLegendary', 'DLC03EncTrapper01Template', RAIDER_MELEE,
+                                         ranged='DLC03_LCharTrapperLegendary'),
+}
+for _gang in ('Disciple', 'Operator', 'Pack'):
+    ARMED[f'DLC04_LCharRaider{_gang}'] = Armed(f'DLC04_LCharRaider{_gang}', f'DLC04_EncRaider03{_gang}', RAIDER_MELEE,
+                                               ranged=f'DLC04_LCharRaider{_gang}')
+    ARMED[f'DLC04_LCharGang{_gang}Legendary'] = Armed(f'DLC04_LCharGang{_gang}Legendary', f'DLC04_EncRaider03{_gang}',
+                                                      RAIDER_MELEE, ranged=f'DLC04_LCharGang{_gang}Legendary')
+WEAPON_VARIANTS = [('Mixed', 'Mixed weapons'), ('Ranged', 'Ranged only'), ('Melee', 'Melee only')]
+
+# Modded enemies (1.3): a terminal in the lobby and in the island's building whose slots spawn the entries of an empty
+# form list, for mod authors to fill in FO4Edit (SpawnTerminalScript: ModdedList, ModdedSlot)
+MODDED_LIST, MODDED_SLOTS = 'SBR_ModdedEnemies', 10
+MODDED_TEXT = ('For mod authors: add your modded enemies (actors or leveled lists) to the form list '
+               f'{MODDED_LIST} in FO4Edit to test them here. Slot 1 spawns the first entry of the list, and so on.')
+
+# Peace (1.3): out of a fighting zone the spawns are no one's enemy (crafting stations, waiting and sleeping see no
+# enemies nearby). ArenaZoneScript remembers each spawn's memberships of TEAM_FACTIONS (the factions the spawn lists'
+# actors are in: work/scan/factions.tsv from tools/xedit/scan_factions.pas) and gives them back in the zone.
+PEACE_FACTION, TEAM_FACTIONS = 'SBR_PeaceFaction', 'SBR_TeamFactions'
+LOCATION = 'SBR_Location'                  # the room (and, a child location, the island)
+HOLOTAPE_RECIPE = 'SBR_co_Holotape'        # chemistry station recipe (1.3), free
+ARENA_WELCOME = ('Spawns wake up when you enter the arena and freeze when you leave; out of the arena they are '
+                 "nobody's enemy, so crafting and waiting work. The red button in the arena freezes them too.")
+# The island outdoors (1.3, built only with ISLAND on)
+ISLAND = True
+ISLAND_LOCATION = 'SBR_IslandLocation'
+
+# Freeze button (1.3): a wall panel (twice the size of the kit's wall piece) with a red sign, on the arena's south
+# wall facing its doors. Shot or used, it freezes or wakes the arena's enemies; FREEZE shows while they are awake,
+# UNFREEZE while they are frozen (ArenaZoneScript.UpdateSigns).
+BUTTON, BUTTON_W, BUTTON_H = 'SBR_FreezeButton', 448, 224
+BUTTON_X = 1536
 
 # The holotape's header: what it does, and the honour system for whatever is taken from the room.
 HOLOTAPE_WELCOME = (
@@ -490,6 +576,8 @@ class Spec:
         self.lines: list[str] = []
         self.file = ''
         self.made: set = set()
+        self.outdoors = False   # placing on the island (1.3): cells by position, heights over the ground
+        self.z0 = 0
 
     def op(self, *fields):
         self.lines.append(' | '.join(str(f) for f in fields))
@@ -499,7 +587,14 @@ class Spec:
 
     def ref(self, edid, base, x, y, z=0, rz=0, persistent=False, opts=''):
         opts = ' '.join(filter(None, ['persistent' if persistent else '', opts]))
-        self.op('ref', edid, CELL, base, f'{x} {y} {z}', f'0 0 {rz}', opts or '-')
+        self.op('ref', edid, self.where(x, y, persistent), base, f'{x} {y} {z + self.z0}', f'0 0 {rz}', opts or '-')
+
+    def where(self, x, y, persistent):
+        """The cell a reference goes in: the room's, or on the island the exterior cell under it (a persistent one:
+        the worldspace's persistent cell)."""
+        if not self.outdoors:
+            return CELL
+        return ISLAND_PERSISTENT if persistent else island_cell(int(x // CELL_SIZE), int(y // CELL_SIZE))
 
     def chest(self, edid, name, items, base=CABINET):
         """An infinite chest (a filing cabinet unless told otherwise): whatever is taken is put back."""
@@ -514,10 +609,10 @@ class Spec:
             self.op('prop', edid, 'SandboxRoom:InfiniteChestScript', 'Purge', 'Object', '@' + AMMO_LIST)
 
     def sign(self, text: str, kind: str) -> str:
-        """The static for a sign showing text, made once per plugin; returns its token. Kinds: 'Label' and 'Header'
-        stand upright facing local +X; 'Floor' (header-sized) lies flat, read from local -X. The model and texture
-        are generated by signs.py from work/signs.json."""
-        w, h = (LABEL_W, LABEL_H) if kind == 'Label' else (HEADER_W, HEADER_H)
+        """The static for a sign showing text, made once per plugin; returns its token. Kinds: 'Label', 'Header'
+        and 'Button' (red, 1.3) stand upright facing local +X; 'Floor' (header-sized) lies flat, read from local -X.
+        The model and texture are generated by signs.py from work/signs.json."""
+        w, h = {'Label': (LABEL_W, LABEL_H), 'Button': (BUTTON_W, BUTTON_H)}.get(kind, (HEADER_W, HEADER_H))
         name = kind + key_of(text)
         edid = 'SBR_Sign' + name
         SIGNS[name] = {'text': text, 'kind': kind, 'width': w, 'height': h}
@@ -543,8 +638,9 @@ class Spec:
         self.op('set', edid, 'FULL', name)
         self.op('set', edid, 'WNAM', welcome.replace('\n', '\\n'))  # one spec line per operation
 
-    def spawn_script(self, edid, spawns=(), ai_arena=False, count_spawn=''):
-        """count_spawn: a "how many" menu for this leveled list (items 1 to SPAWN_COUNT_MAX spawn that many)."""
+    def spawn_script(self, edid, spawns=(), ai_arena=False, count_spawn='', modded_slot=0):
+        """count_spawn: a "how many" menu for this leveled list (item N of SPAWN_COUNTS spawns N); modded_slot: the
+        same for that entry of MODDED_LIST."""
         sc = 'SandboxRoom:SpawnTerminalScript'
         self.op('script', edid, sc)
         self.op('prop', edid, sc, 'SBR_ArenaMarker', 'Object', '@SBR_ArenaMarker')
@@ -553,9 +649,18 @@ class Spec:
             self.op('prop', edid, sc, 'SpawnPoints', 'Array of Object',
                     ','.join(f'@SBR_ArenaSpawn{k}' for k in range(len(ARENA_SPAWNS))))
             self.op('prop', edid, sc, 'Zone', 'Object', '@SBR_ArenaZone')
+            if ISLAND:
+                self.op('prop', edid, sc, 'IslandSpawnPoints', 'Array of Object',
+                        ','.join(f'@SBR_IslandSpawn{k}' for k in range(len(ISLAND_SPAWNS))))
+                self.op('prop', edid, sc, 'IslandZone', 'Object', '@SBR_IslandZone')
+                self.op('prop', edid, sc, 'IslandLocation', 'Object', '@' + ISLAND_LOCATION)
         if count_spawn:
             self.op('prop', edid, sc, 'CountSpawn', 'Object', '@' + count_spawn)
-            for n in range(1, SPAWN_COUNT_MAX + 1):
+        if modded_slot:
+            self.op('prop', edid, sc, 'ModdedList', 'Object', '@' + MODDED_LIST)
+            self.op('prop', edid, sc, 'ModdedSlot', 'Int32', modded_slot)
+        if count_spawn or modded_slot:
+            for n in SPAWN_COUNTS:
                 self.op('menu', edid, n, f'Spawn {n}', '-', '-')
         if spawns:
             self.op('prop', edid, sc, 'Spawns', 'Array of Object',
@@ -564,7 +669,8 @@ class Spec:
             self.op('menu', edid, n, text, '-', '-')
 
 
-def wall_ring(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int, doors: dict | None = None):
+def wall_ring(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int, doors: dict | None = None,
+              tiers=WALL_TIERS):
     """Three storeys of high-tech wall around the room x0..x1, y0..y1 (multiples of 256), facing inwards, with
     rounded inner corners. doors: side ('N', 'S', 'E', 'W') -> x or y centres of cells whose ground storey gets
     the large door opening (the door itself is placed separately, see door())."""
@@ -576,7 +682,7 @@ def wall_ring(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int, doors: d
     for side, cells in sides.items():
         for k, (x, y, rz) in enumerate(cells):
             opening = (x if side in 'NS' else y) in doors.get(side, ())
-            for tier in WALL_TIERS:
+            for tier in tiers:
                 piece = 'WallExLg01' if opening and tier == 'Mid02' else 'Wall01'
                 # the door opening's sill lies at floor height and flickers against the floor (z-fighting): lift
                 # the piece a unit; its top tucks into the storey above
@@ -585,7 +691,7 @@ def wall_ring(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int, doors: d
     corners = {'NW': (xs[0], ys[-1], 0), 'NE': (xs[-1], ys[-1], 90), 'SE': (xs[-1], ys[0], 180),
                'SW': (xs[0], ys[0], 270)}
     for name, (x, y, rz) in corners.items():
-        for tier in WALL_TIERS:
+        for tier in tiers:
             s.ref(f'{prefix}{name}_{tier}', f'@HitLgRm{tier}CorIn01', x, y, rz=rz, opts=SWAP)
 
 
@@ -692,6 +798,10 @@ def hall(s: Spec):
     s.comment('the main hall: an interior cell (no sky), high-tech walls in the Institute finish, three storeys')
     s.op('new', 'CELL', CELL)  # xEdit cannot copy a cell as new, so build it from scratch
     s.op('set', CELL, 'FULL', 'Sandbox Room')
+    # its location (1.3): the holotape's menu and the safety net tell "in the room" by it (the island is a child)
+    s.op('new', 'LCTN', LOCATION)
+    s.op('set', LOCATION, 'FULL', 'Sandbox Room')
+    s.op('set', CELL, 'XLCN', '@' + LOCATION)
     s.op('set', CELL, 'DATA', '1')  # Is Interior (the sky and sky lighting of the first versions are gone)
     s.op('set', CELL, 'XCIM', '@InstituteImageSpaceF4New')
     s.op('set', CELL, 'LTMP', '@InstituteLightingTemplateNew')
@@ -804,7 +914,8 @@ def target_range(s: Spec):
 def wing(s: Spec):
     s.comment('the wing south of the hall: a lobby with the arena terminals, then the AI arena through a door on '
               'each side of them. Mobs there have AI only while the player is inside the arena')
-    wall_ring(s, 'SBR_Lobby', LX0, LX1, LY0, LY1, doors={'N': [HALL_DOOR_X], 'S': WING_DOORS_X})
+    wall_ring(s, 'SBR_Lobby', LX0, LX1, LY0, LY1,
+              doors={'N': [HALL_DOOR_X] + ([LOBBY_ISLAND_DOOR_X] if ISLAND else []), 'S': WING_DOORS_X})
     slab_grid(s, 'SBR_LobbyFloor', LX0, LX1, LY0, LY1, 0, big=False)
     ceiling(s, 'SBR_Lobby', LX0, LX1, LY0, LY1, [(x, (LY0 + LY1) // 2) for x in range(LX0 + 384, LX1, 512)])
 
@@ -1160,26 +1271,153 @@ def cabinet(s: Spec, edid: str, name: str, items: list, place, text: str):
     label(s, edid + 'Label', text, x, y, facing, CABINET_TOP, CABINET_DEPTH // 2)
 
 
+WHERE = 'Each lands at a random spot in the arena (on the island, from the island\'s terminals).'
+
+
+def weapon_versions(s: Spec, key: str, a: Armed) -> dict:
+    """The Mixed, Ranged and Melee lists or actors of an armed enemy (see ARMED), made where the game has none."""
+    def made(variant, lli):
+        npc = f'SBR_Enc{key}{variant}'
+        s.op('copy', '@' + a.shell, npc)
+        s.op('set', npc, 'TPLT', '@' + a.base)
+        s.op('remove', npc, 'TPTA')
+        s.op('set', npc, r'ACBS\Use Template Actors', ACTOR_TEMPLATE_FLAGS)
+        s.op('items', npc, f'@{lli}*1')
+        return npc
+    out = {'Ranged': (a.ranged or made('Ranged', a.ranged_lli), ''),
+           'Melee': (a.melee or made('Melee', a.melee_lli), '')}
+    # mixed: the game's list, or the ranged one with one spawn in three the melee version (SpawnTerminalScript. A
+    # leveled list cannot hold an actor templated on a leveled list: the Creation Kit warns and drops it)
+    out['Mixed'] = (a.mixed, '') if a.mixed else (out['Ranged'][0], out['Melee'][0])
+    return out
+
+
+def count_terminal(s: Spec, edid: str, title: str, enemy: str, spawn: str = '', slot: int = 0, force=False,
+                   mixed_melee: str = ''):
+    """A "how many" menu for one spawn (or one modded slot)."""
+    s.terminal(edid, title, f'{title.upper()}\n{enemy}: how many? {WHERE}')
+    s.spawn_script(edid, (), True, spawn, slot)
+    if mixed_melee:
+        s.op('prop', edid, 'SandboxRoom:SpawnTerminalScript', 'MixedMelee', 'Object', '@' + mixed_melee)
+    if force:
+        s.op('prop', edid, 'SandboxRoom:SpawnTerminalScript', 'ForceFaction', 'Object', '@' + HOSTILE_FACTION)
+
+
 def spawn_terminal(s: Spec, prefix: str, title: str, welcome: str, menus: dict, x: int, y: int, text: str):
-    """An arena spawn terminal in the lobby: a submenu per group, plus kill/remove everything it spawned."""
+    """An arena spawn terminal in the lobby (and the same one in the island's building): a submenu per group, a
+    weapons submenu for an armed enemy, then how many; plus kill/remove everything it spawned."""
     top = prefix + 'Terminal'
     s.terminal(top, title, f'{title.upper()}\n{welcome}')
     for n, (group, spawns) in enumerate(menus.items(), 1):
         sub = prefix + 'Menu_' + key_of(group)
-        s.terminal(sub, title, f'{title.upper()}\n{group}: pick an enemy, then how many.')
+        s.terminal(sub, title, f'{title.upper()}\n{group}: pick an enemy, then its weapons (if it has any) and how '
+                               'many.')
         for i, (enemy, lvln) in enumerate(spawns, 1):
-            count = prefix + 'Count_' + key_of(enemy)
-            s.terminal(count, title, f'{title.upper()}\n{enemy}: how many? Each lands at a random spot in the arena.')
-            s.spawn_script(count, (), True, lvln)
-            if lvln in HOSTILE_SPAWNS:
-                s.op('prop', count, 'SandboxRoom:SpawnTerminalScript', 'ForceFaction', 'Object', '@' + HOSTILE_FACTION)
-            s.op('menu', sub, i, enemy, '@' + count, '-')
+            key = key_of(enemy)
+            force = lvln in HOSTILE_SPAWNS
+            if lvln in ARMED:
+                versions = weapon_versions(s, key, ARMED[lvln])
+                weapons = prefix + 'Weapons_' + key
+                s.terminal(weapons, title, f'{title.upper()}\n{enemy}: which weapons?')
+                for v, (variant, vtext) in enumerate(WEAPON_VARIANTS, 1):
+                    count = prefix + 'Count_' + key + variant
+                    spawn, melee = versions[variant]
+                    count_terminal(s, count, title, f'{enemy} ({vtext.lower()})', spawn, force=force,
+                                   mixed_melee=melee)
+                    s.op('menu', weapons, v, vtext, '@' + count, '-')
+                s.op('menu', sub, i, enemy, '@' + weapons, '-')
+            else:
+                count = prefix + 'Count_' + key
+                count_terminal(s, count, title, enemy, lvln, force=force)
+                s.op('menu', sub, i, enemy, '@' + count, '-')
         s.op('menu', top, n, group, '@' + sub, '-')
     s.op('menu', top, MENU_KILL_ALL, 'Kill everything spawned', '-', '-')
     s.op('menu', top, MENU_REMOVE_ALL, 'Remove everything spawned', '-', '-')
     s.spawn_script(top, (), True)
+    place_terminal(s, top, text, x, y)
+
+
+# spawn terminals placed in the lobby, placed again in the island's building: (terminal, label)
+PLACED_TERMINALS: list = []
+
+
+def place_terminal(s: Spec, top: str, text: str, x: int, y: int):
     s.ref(top + 'Ref', '@' + top, x, y, rz=FACE_NORTH)
     label(s, top + 'Label', text, x, y, 'N', 127, 34)
+    PLACED_TERMINALS.append((x, top, text))
+
+
+def modded_terminal(s: Spec):
+    s.comment(f'the Modded enemies terminal (1.3): its slots spawn the entries of {MODDED_LIST}, empty for mod '
+              'authors to fill')
+    s.op('new', 'FLST', MODDED_LIST)
+    title = 'Sandbox Room Arena: Modded enemies'
+    top = 'SBR_ModdedAISpawnTerminal'
+    s.terminal(top, title, f'{title.upper()}\n{MODDED_TEXT}')
+    for k in range(1, MODDED_SLOTS + 1):
+        count = f'SBR_ModdedAISpawnCount_{k}'
+        count_terminal(s, count, title, f'Modded slot {k} (entry {k} of {MODDED_LIST})', slot=k)
+        s.op('menu', top, k, f'Modded slot {k}', '@' + count, '-')
+    s.op('menu', top, MENU_KILL_ALL, 'Kill everything spawned', '-', '-')
+    s.op('menu', top, MENU_REMOVE_ALL, 'Remove everything spawned', '-', '-')
+    s.spawn_script(top, (), True)
+    place_terminal(s, top, 'Modded', MODDED_TERMINAL_X, AI_TERMINAL_Y)
+
+
+def peace(s: Spec):
+    s.comment('peace (1.3): the faction spawns are in while the player is out of their zone (no relations: nobody\'s '
+              'enemy), and the factions they are given back in it')
+    s.op('new', 'FACT', PEACE_FACTION)
+    s.op('set', PEACE_FACTION, 'FULL', 'Sandbox Room Spawns')
+    s.op('new', 'FLST', TEAM_FACTIONS)
+    with open(SCAN / 'factions.tsv', encoding='utf8') as f:
+        factions = [line.split('\t')[0] for line in f if line.strip()]
+    s.op('formlist', TEAM_FACTIONS, ','.join('@' + f for f in factions + [HOSTILE_FACTION]))
+
+
+def zone_props(s: Spec, zone: str, name: str, points: list, button: str):
+    """The script properties of a fighting zone's marker (ArenaZoneScript) other than its box."""
+    zs = 'SandboxRoom:ArenaZoneScript'
+    s.op('prop', zone, zs, 'SafetyNet', 'Object', '@SBR_Main')
+    s.op('prop', zone, zs, 'SpawnPoints', 'Array of Object', ','.join('@' + p for p in points))
+    s.op('prop', zone, zs, 'CountdownSeconds', 'Float', ROUND_COUNTDOWN)
+    for prop, value in [('Health', '@Health'), ('Rads', '@Rads'), ('Aggression', '@Aggression'),
+                        ('TeamFactions', '@' + TEAM_FACTIONS), ('HostileFaction', '@' + HOSTILE_FACTION),
+                        ('PeaceFaction', '@' + PEACE_FACTION)]:
+        s.op('prop', zone, zs, prop, 'Object', value)
+    s.op('prop', zone, zs, 'ZoneName', 'String', name)
+    for which in ('Freeze', 'Unfreeze'):
+        s.op('prop', zone, zs, f'{which}Signs', 'Array of Object',
+             ','.join(f'@{button}{which}{side}' for side in BUTTON_FACES[button]))
+
+
+BUTTON_FACES: dict = {}  # button -> the faces with signs
+
+
+def freeze_button(s: Spec, edid: str, zone: str, x: int, y: int, z: int, faces: list):
+    """A freeze button: a wall panel (the kit's wall piece at twice its size, collision and all) with the FREEZE and
+    UNFREEZE signs on each face in faces. The wall piece fills the -X edge of its cell: placed at rz, its face is
+    32 units in from the cell edge; faces: (rz of the piece, x, y of the piece, sign x, sign y, sign facing)."""
+    if not s.made.issuperset({(s.file, 'SBR_FreezeButtonPanel')}):
+        s.made.add((s.file, 'SBR_FreezeButtonPanel'))
+        s.op('new', 'ACTI', 'SBR_FreezeButtonPanel')
+        s.op('set', 'SBR_FreezeButtonPanel', 'FULL', 'Freeze button')
+        s.op('set', 'SBR_FreezeButtonPanel', r'Model\MODL', r'Interiors\HighTech\LgRooms\HitLgRmMid02Wall01.nif')
+        for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), (-128, -128, 0, -96, 128, 256)):
+            s.op('set', 'SBR_FreezeButtonPanel', f'OBND\\{axis}', v)
+    BUTTON_FACES[edid] = []
+    for k, (rz, px, py, sx, sy, facing) in enumerate(faces):
+        panel = f'{edid}Panel{k}'
+        s.ref(panel, '@SBR_FreezeButtonPanel', px, py, z, rz=rz, persistent=True, opts=SWAP + ' scale=2')
+        s.op('remove', panel, 'VMAD')
+        s.op('script', panel, 'SandboxRoom:FreezeButtonScript')
+        s.op('prop', panel, 'SandboxRoom:FreezeButtonScript', 'Zone', 'Object', '@' + zone)
+        side = 'NSEW'[k] if len(faces) > 1 else ''
+        BUTTON_FACES[edid].append(side)
+        for which, text in (('Freeze', 'FREEZE'), ('Unfreeze', 'UNFREEZE')):
+            # out of the zone at first: the enemies are frozen, UNFREEZE shows
+            s.ref(f'{edid}{which}{side}', s.sign(text, 'Button'), sx, sy, z + 256, rz=SIGN_RZ[facing],
+                  persistent=True, opts='disabled' if which == 'Freeze' else '')
 
 
 def glob(s: Spec, edid: str):
@@ -1192,13 +1430,11 @@ def glob(s: Spec, edid: str):
 def arena_rounds(s: Spec):
     s.comment('arena rounds: the player cannot die in the arena (SafetyNetScript); a knockout resets the round')
     s.op('remove', 'SBR_Main', 'Text Display Globals')  # a scoreboard's, in 1.1 test builds only
-    zone, zs = 'SBR_ArenaZone', 'SandboxRoom:ArenaZoneScript'
-    s.op('prop', zone, zs, 'SafetyNet', 'Object', '@SBR_Main')
-    s.op('prop', zone, zs, 'SpawnPoints', 'Array of Object',
-         ','.join(f'@SBR_ArenaSpawn{k}' for k in range(len(ARENA_SPAWNS))))
-    s.op('prop', zone, zs, 'CountdownSeconds', 'Float', ROUND_COUNTDOWN)
-    for prop, value in [('Health', '@Health'), ('Rads', '@Rads')]:
-        s.op('prop', zone, zs, prop, 'Object', value)
+    s.comment('the freeze button (1.3) on the arena\'s south wall, facing its doors')
+    # the piece at rz 270 fills the south edge of its cell, its face 32 in: at scale 2, from the wall's face (AY0 + 32)
+    freeze_button(s, BUTTON, 'SBR_ArenaZone', 0, 0, 0,
+                  [(270, BUTTON_X, AY0 + 32 + 256 + 1, BUTTON_X, AY0 + 32 + 64 + 3, 'N')])
+    zone_props(s, 'SBR_ArenaZone', 'arena', [f'SBR_ArenaSpawn{k}' for k in range(len(ARENA_SPAWNS))], BUTTON)
 
 
 def hostile_spawns(s: Spec):
@@ -1288,8 +1524,8 @@ def main_plugin(s: Spec, chests: dict):
 
     s.comment('the holotape: teleport in (remembering where the player was) and back out')
     s.terminal('SBR_HolotapeTerminal', 'Sandbox Room', HOLOTAPE_WELCOME)
-    s.op('menu', 'SBR_HolotapeTerminal', 1, 'Teleport In', '-', f'GetInCell:@{CELL}:0')
-    s.op('menu', 'SBR_HolotapeTerminal', 2, 'Teleport Out', '-', f'GetInCell:@{CELL}:1')
+    s.op('menu', 'SBR_HolotapeTerminal', 1, 'Teleport In', '-', f'GetInCurrentLocation:@{LOCATION}:0')
+    s.op('menu', 'SBR_HolotapeTerminal', 2, 'Teleport Out', '-', f'GetInCurrentLocation:@{LOCATION}:1')
     glob(s, SAFETY_NET)
     s.op('menu', 'SBR_HolotapeTerminal', 3, 'Safety net: turn on', '-', f'GetGlobalValue:@{SAFETY_NET}:0')
     s.op('menu', 'SBR_HolotapeTerminal', 4, 'Safety net: turn off', '-', f'GetGlobalValue:@{SAFETY_NET}:1')
@@ -1308,28 +1544,39 @@ def main_plugin(s: Spec, chests: dict):
     s.op('new', 'QUST', 'SBR_Main')
     s.op('set', 'SBR_Main', 'FULL', 'Sandbox Room')
     s.op('set', 'SBR_Main', 'DNAM\\Flags', '1')  # Start Game Enabled
+    # its script data is written fresh on every build (as the arena zone's): removing properties in place (1.3: the
+    # safety net's Zone and SandboxRoom) leaves it corrupt
+    s.op('remove', 'SBR_Main', 'VMAD')
     s.op('script', 'SBR_Main', 'SandboxRoom:GiveHolotapeScript')
     s.op('prop', 'SBR_Main', 'SandboxRoom:GiveHolotapeScript', 'SBR_Holotape', 'Object', '@SBR_Holotape')
-    s.op('propremove', 'SBR_Main', 'SandboxRoom:GiveHolotapeScript', 'MQ102')  # before 1.0: waited for MQ102
     s.op('prop', 'SBR_Main', 'SandboxRoom:GiveHolotapeScript', 'PipBoys', 'Array of Object',
          '@Pipboy,@PipboyDusty,@PipboyVault81')  # handed out once the player has a Pip-Boy
     s.op('script', 'SBR_Main', 'SandboxRoom:SpawnTrackerScript')
     sn = 'SandboxRoom:SafetyNetScript'  # keeps the player from dying in the arena, or anywhere with the safety net
     s.op('script', 'SBR_Main', sn)
-    for prop, value in (('SBR_SafetyNet', '@' + SAFETY_NET), ('Zone', '@SBR_ArenaZone'), ('SandboxRoom', '@' + CELL),
+    for prop, value in (('SBR_SafetyNet', '@' + SAFETY_NET), ('SBR_Location', '@' + LOCATION),
                         ('SBR_EntryMarker', '@SBR_EntryMarker'), ('SBR_ReturnMarker', '@SBR_ReturnMarker'),
                         ('SBR_ReturnSaved', '@SBR_ReturnSaved'), ('Health', '@Health'), ('Rads', '@Rads')):
         s.op('prop', 'SBR_Main', sn, prop, 'Object', value)
     s.op('prop', 'SBR_HolotapeTerminal', 'SandboxRoom:HolotapeScript', 'SafetyNet', 'Object', '@SBR_Main')
+
+    s.comment('the holotape can be made at a chemistry station, for nothing (1.3: for a player who never got it)')
+    s.op('copy', '@co_food_CuttingFluid', HOLOTAPE_RECIPE)
+    s.op('set', HOLOTAPE_RECIPE, 'CNAM', '@SBR_Holotape')
+    for path in ('FVPA', 'Conditions'):
+        s.op('remove', HOLOTAPE_RECIPE, path)
 
     s.comment('arena: an "ARENA" sign over the hall\'s door to the lobby; in the lobby the terminals stand in a '
               'row against its south wall, base game first, then one per add-on (placed by the add-on plugins)')
     s.ref('SBR_HeaderAIArena', s.sign('ARENA', 'Header'), HALL_DOOR_X, Y0 + WALL_FACE + 1, AI_SIGN_Z,
           rz=SIGN_RZ['N'])
     hostile_spawns(s)
-    spawn_terminal(s, 'SBR_AISpawn', 'Sandbox Room Arena',
-                   'Spawns wake up when you enter the arena and freeze when you leave.', SPAWN_MENUS,
+    peace(s)
+    if ISLAND:
+        island_markers(s)
+    spawn_terminal(s, 'SBR_AISpawn', 'Sandbox Room Arena', ARENA_WELCOME, SPAWN_MENUS,
                    AI_TERMINAL_X, AI_TERMINAL_Y, 'Base Game')
+    modded_terminal(s)
     arena_rounds(s)
     perks_room(s, load_perks())
     practice_room(s)
@@ -1353,6 +1600,327 @@ def dlc_content(s: Spec, d: Dlc, chests: dict):
                        {g: sp for g, sp in menus.items() if sp}, d.ai_terminal_x, AI_TERMINAL_Y, short)
 
 
+# ---- The island (1.3) ------------------------------------------------------------------------------------------
+# An outdoor space through a door in the lobby's north wall: a worldspace of its own, a round flat island in a sea that
+# goes on to the horizon, always a sunny afternoon (IslandScript). An Institute-style building near its north shore
+# holds the spawn terminals (the lobby's, placed again), a Weather terminal and the door back; the building's ground
+# floor is out of the island's fighting zone (the enemies freeze when the player walks in), its roof (stairs from a
+# deck inside) is in it. The rest of the island is open ground with empty buildings, barricades, trees and rocks for
+# cover, and a floating freeze button. Coordinates: the island's centre is 0, 0; the ground is at ISLAND_Z.
+CELL_SIZE = 4096
+ISLAND_WORLD = 'SBRIsland'                  # no underscores: the Creation Kit drops them from worldspace and cell IDs
+ISLAND_PERSISTENT = 'SBRIslandPersistent'
+ISLAND_CELLS = range(-2, 2)                 # exterior cells -2..1 on both axes: x and y -8192..8192
+ISLAND_CLIMATE = 'SBR_IslandClimate'
+ISLAND_WEATHER = 'CommonwealthClearestSkies'
+ISLAND_Z = 128                              # the island's flat top; the sea is at 0
+ISLAND_FLAT_R, ISLAND_SHORE_R = 4352, 5120  # flat to here, then a beach down to the water line just past the shore
+ISLAND_LAND_TEX, ISLAND_SEABED_TEX = 'LPreWarGreenLawn01NoGrass', 'LOceanFloor01'
+# the building: inside x BX0..BX1, y BY0..BY1, two storeys high; a deck at storey 1 in its north-east corner, stairs
+# from the ground up to the deck and from the deck to the roof (an opening in the roof over the deck's east side)
+BX0, BX1, BY0, BY1 = -1280, 1280, 2304, 3328
+BUILDING_TIERS = ('Mid02', 'Mid')
+ROOF_Z = 516                                # slab tops, just over the wall tops (512)
+DECK_X0, DECK_Y0 = 768, 2816
+ROOF_HOLE = (1024, BX1, 2816, BY1)          # x0, x1, y0, y1
+BUILDING_DOOR_X = 128                       # south wall: out to the island
+ISLAND_DOOR_Y = 2688                        # west wall: the load door back to the room
+LOBBY_ISLAND_DOOR_X = 1152                  # the room's side: in the lobby's north wall
+ISLAND_TERMINAL_Y = BY1 - 106
+ISLAND_TERMINAL_X0, ISLAND_TERMINAL_PITCH = -1000, 200
+ISLAND_ZONE_TOP = 500                       # the building's ground floor and deck are out of the zone, its roof in it
+ISLAND_BUTTON_Y, ISLAND_BUTTON_Z = 1500, 220  # the floating button, between the building and the open ground
+ISLAND_SPAWNS = [(-2600, 1200), (2600, 1200), (-3400, -200), (0, 300), (3400, -200), (-1800, -1400), (1800, -1400),
+                 (-3000, -2400), (0, -2200), (3000, -2400), (-1200, -3600), (1200, -3600)]
+# (base, x, y, z, rotation): stand-in buildings (empty), barricades, trees and rocks, away from the spawn points
+# (1.3 navmesh: BOSBarricadeWallPlatform01 at 1000,600 crashed Recast on cell 0,0 every time - found by deleting refs
+# in the CK - and ShackPrefabCompleteLg01 / BOSBarricadeWallGate02 in cell 0,-1 likely did too: keep those out)
+ISLAND_PROPS = [
+    ('ShackMetalPrefabCompleteLg01', -2400, -400, 0, 30), ('ShackMetalPrefabCompleteLg01', 2300, -500, 0, 300),
+    ('ShackMetalPrefabCompleteSm01', -900, -2600, 0, 0), ('ShackMetalPrefabCompleteSm02', 1000, -2700, 0, 90),
+    ('ShackMetalPrefabCompleteSm01', 3600, 1600, 0, 200), ('ShackMetalPrefabCompleteSm02', -3600, 1500, 0, 160),
+    ('BOSBarricadeWallPlatform01', -1000, 600, 0, 0), ('BarricadeWall01', 1000, 600, 0, 0),
+    ('BarricadeWall01', 0, -900, 0, 90), ('BarricadeWall01', -1700, -2200, 0, 45), ('BarricadeWall01', 1700, -2200, 0, 135),
+    ('BOSBarricadePlatform04', -2900, -1500, 0, 20), ('BOSBarricadePlatform04', 2900, -1400, 0, 340),
+    ('TreeMapleInstitute01Green', -3300, 2700, 0, 0), ('TreeMapleInstitute02Green', 3300, 2700, 0, 0),
+    ('TreeMapleInstitute01Green', -4000, -1000, 0, 120), ('TreeMapleInstitute02Green', 4000, -900, 0, 60),
+    ('TreeMapleInstitute01Green', -2000, -3700, 0, 200), ('TreeMapleInstitute02Green', 2100, -3700, 0, 10),
+    ('TreeMapleInstitute01Green', 0, -4100, 0, 90),
+    ('RockBlastedForestBoulder01', -1500, 2000, 10, 15), ('RockBlastedForestBoulder02', 1600, 1900, 10, 70),
+    ('RockBlastedForestBoulder03', -600, -1500, 10, 160), ('RockBlastedForestBoulder01', 3900, 500, 10, 220),
+    ('RockBlastedForestBoulder02', -3900, 400, 10, 300), ('QryMoundRocksMed01dirtyALL', 2400, -3000, 0, 30),
+    ('QryMoundRocksMed03dirtyALL', -2500, -3000, 0, 120), ('QryMoundRocksLow01dirtyALL', 600, -1100, 0, 0),
+]
+# The weather terminal: the game's outdoor weathers (menu text, weather), the add-ons' after
+WEATHERS = [
+    ('Commonwealth', [('Clear', 'CommonwealthClear'), ('Clearest skies', 'CommonwealthClearestSkies'),
+                      ('Overcast', 'CommonwealthOvercast'), ('Misty', 'CommonwealthMisty'),
+                      ('Misty rain', 'CommonwealthMistyRainy'), ('Foggy', 'CommonwealthFoggy'),
+                      ('Rain', 'CommonwealthRain'), ('Dusty', 'CommonwealthDusty'),
+                      ('Dark skies', 'CommonwealthDarkSkies'), ('Polluted', 'CommonwealthPolluted'),
+                      ('Sanctuary clear', 'CommonwealthSanctuaryClear'),
+                      ('Glowing Sea overcast', 'CommonwealthGSOvercast'), ('Glowing Sea fog', 'CommonwealthGSFoggy'),
+                      ('Radstorm', 'CommonwealthGSRadstorm')]),
+    ('Far Harbor and Nuka-World', [('Far Harbor clear', 'DLC03_ClearWeather'), ('Far Harbor fog', 'DLC03_RadFogWeather'),
+                                   ('Far Harbor rain', 'DLC03_RainWeather'), ('Far Harbor radstorm', 'DLC03_RadStorm'),
+                                   ('Nuka-World clear', 'DLC04NukaWorldClear'), ('Nuka-World dust', 'DLC04NukaWorldDust'),
+                                   ('Nuka-World rain', 'DLC04NukaWorldRain')]),
+]
+MODDED_WEATHERS, MODDED_WEATHER_SLOTS = 'SBR_ModdedWeathers', 10
+WEATHER_FORCED = 'SBR_WeatherForced'
+WEATHER_SUNNY, WEATHER_MODDED_BASE = 100, 200  # WeatherTerminalScript
+
+
+def island_cell(x: int, y: int) -> str:
+    def n(v):
+        return f'm{-v}' if v < 0 else f'p{v}'
+    return f'SBRIsland{n(x)}{n(y)}'
+
+
+def island_height(x: float, y: float) -> float:
+    """The ground's height at a point: flat inside ISLAND_FLAT_R, a beach to the shore, then the sea floor falling
+    away to the worldspace's default land height."""
+    r = (x * x + y * y) ** 0.5
+    points = [(0, ISLAND_Z), (ISLAND_FLAT_R, ISLAND_Z), (ISLAND_SHORE_R, -96), (6400, -1024), (8192, -2048),
+              (1e9, -2048)]
+    for (r0, h0), (r1, h1) in zip(points, points[1:]):
+        if r <= r1:
+            t = (r - r0) / (r1 - r0)
+            t = t * t * (3 - 2 * t)  # eased, no creases
+            return h0 + (h1 - h0) * t
+    return -2048
+
+
+def land_data(cx: int, cy: int) -> tuple[str, str, str]:
+    """VHGT, VNML and VCLR of one exterior cell's landscape as hex bytes (33 x 33 vertices, 128 apart, rows from
+    the south edge up)."""
+    import struct
+    step = CELL_SIZE / 32
+    pts = [[(cx * CELL_SIZE + i * step, cy * CELL_SIZE + j * step) for i in range(33)] for j in range(33)]
+    h = [[round(island_height(x, y) / 8) for x, y in row] for row in pts]
+    data = bytearray(struct.pack('<f', float(h[0][0])))
+    for j in range(33):
+        for i in range(33):
+            d = (h[j][0] - (h[j - 1][0] if j else h[0][0])) if i == 0 else h[j][i] - h[j][i - 1]
+            assert -128 <= d <= 127
+            data += struct.pack('<b', d)
+    data += b'\0\0\0'
+    normals = bytearray()
+    for x, y in (p for row in pts for p in row):
+        dx = (island_height(x + step, y) - island_height(x - step, y)) / (2 * step)
+        dy = (island_height(x, y + step) - island_height(x, y - step)) / (2 * step)
+        n = (-dx, -dy, 1.0)
+        length = sum(c * c for c in n) ** 0.5
+        normals += struct.pack('<3b', *(round(127 * c / length) for c in n))
+    colours = b'\xff' * (33 * 33 * 3)
+
+    def hexs(b):
+        return ' '.join(f'{v:02X}' for v in b)
+    return hexs(data), hexs(normals), hexs(colours)
+
+
+def quadrant_textures(cx: int, cy: int) -> str:
+    """Base textures for a cell's quadrants (bottom left, bottom right, top left, top right): grass where any of it
+    is near the island, sea floor where all of it is out at sea."""
+    out = []
+    half = CELL_SIZE // 2
+    for q in range(4):
+        x0, y0 = cx * CELL_SIZE + (q % 2) * half, cy * CELL_SIZE + (q // 2) * half
+        nx, ny = min(max(0, x0), x0 + half), min(max(0, y0), y0 + half)
+        near = (nx * nx + ny * ny) ** 0.5
+        out.append('@' + (ISLAND_LAND_TEX if near < ISLAND_SHORE_R - 200 else ISLAND_SEABED_TEX))
+    return ','.join(out)
+
+
+def island_world(s: Spec):
+    s.comment('the island (1.3): its location, climate (always clear) and worldspace, with the sea at 0')
+    s.op('new', 'LCTN', ISLAND_LOCATION)
+    s.op('set', ISLAND_LOCATION, 'FULL', 'Sandbox Room Island')
+    s.op('set', ISLAND_LOCATION, 'PNAM', '@' + LOCATION)
+    s.op('copy', '@ClearClimate', ISLAND_CLIMATE)
+    s.op('remove', ISLAND_CLIMATE, 'WLST')
+    s.op('set', ISLAND_CLIMATE, r'WLST\[0]\Weather', '@' + ISLAND_WEATHER)
+    s.op('set', ISLAND_CLIMATE, r'WLST\[0]\Chance', 100)
+    w = ISLAND_WORLD
+    s.op('new', 'WRLD', w)
+    for path, v in (('FULL', 'Sandbox Room Island'), ('XLCN', '@' + ISLAND_LOCATION), ('CNAM', '@' + ISLAND_CLIMATE),
+                    ('NAM2', '@ExtOceanWater'), ('NAM3', '@ExtOceanWater'), ('NAM4', '0.000000'),
+                    (r'DNAM\Default Land Height', '-2048.000000'), (r'DNAM\Default Water Height', '0.000000'),
+                    ('NAMA', '1.000000'), ('DATA', '01'),  # can't fast travel (the holotape goes back)
+                    ('XWEM', r'data\Textures\Shared\Cubemaps\mipblur_DefaultOutside1.dds'),
+                    (r'MNAM\Cell Coordinates\NW Cell\X', -2), (r'MNAM\Cell Coordinates\NW Cell\Y', 1),
+                    (r'MNAM\Cell Coordinates\SE Cell\X', 1), (r'MNAM\Cell Coordinates\SE Cell\Y', -2)):
+        s.op('set', w, path, v)
+    s.op('wcell', ISLAND_PERSISTENT, w, 'P', '-')
+    for cx in ISLAND_CELLS:
+        for cy in ISLAND_CELLS:
+            c = island_cell(cx, cy)
+            s.op('wcell', c, w, cx, cy)
+            s.op('set', c, 'DATA', '01')  # has water
+            s.op('set', c, 'XLCN', '@' + ISLAND_LOCATION)
+            s.op('land', c, quadrant_textures(cx, cy), *land_data(cx, cy))
+
+
+def outer_ring(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int, doors: dict, tiers):
+    """The outside of a building's walls (the kit's walls are finished on one face): pieces facing out in the cells
+    just outside the inner ring's, and outer corner blocks at the corners."""
+    xs, ys = range(x0 + G // 2, x1, G), range(y0 + G // 2, y1, G)
+    sides = {'N': [(x, y1 + G // 2, 270) for x in xs], 'S': [(x, y0 - G // 2, 90) for x in xs],
+             'W': [(x0 - G // 2, y, 180) for y in ys], 'E': [(x1 + G // 2, y, 0) for y in ys]}
+    for side, places in sides.items():
+        for k, (x, y, rz) in enumerate(places):
+            opening = (x if side in 'NS' else y) in doors.get(side, ())
+            for tier in tiers:
+                piece = 'WallExLg01' if opening and tier == 'Mid02' else 'Wall01'
+                z = DOOR_SILL_LIFT if piece == 'WallExLg01' else 0
+                s.ref(f'{prefix}Out{side}{k}_{tier}', f'@HitLgRm{tier}{piece}', x, y, z, rz=rz, opts=SWAP)
+    corners = {'NW': (x0 - G // 2, y1 + G // 2, 180), 'NE': (x1 + G // 2, y1 + G // 2, 270),
+               'SE': (x1 + G // 2, y0 - G // 2, 0), 'SW': (x0 - G // 2, y0 - G // 2, 90)}
+    for name, (x, y, rz) in corners.items():
+        for tier in tiers:
+            s.ref(f'{prefix}Out{name}_{tier}', f'@HitLgRm{tier}CorOut01', x, y, rz=rz, opts=SWAP)
+
+
+def island_building(s: Spec):
+    s.comment('the island\'s building: Institute walls inside and out, a roof with railings, a deck and stairs up')
+    doors_in = {'S': [BUILDING_DOOR_X], 'W': [ISLAND_DOOR_Y]}
+    wall_ring(s, 'SBR_IslBld', BX0, BX1, BY0, BY1, doors_in, tiers=BUILDING_TIERS)
+    outer_ring(s, 'SBR_IslBld', BX0, BX1, BY0, BY1, {'S': [BUILDING_DOOR_X]}, BUILDING_TIERS)
+    door(s, 'SBR_IslandBuildingDoor', BUILDING_DOOR_X, BY0, along_x=True)
+    if NAVCUT:
+        # a wall over the doorway while the navmesh is generated: the island's enemies cannot path into the building
+        s.ref('SBR_NavCut_Isl', '@HitLgRmMid02Wall01', BUILDING_DOOR_X, BY0 - G // 2, rz=90)
+    slab_grid(s, 'SBR_IslFloor', BX0, BX1, BY0, BY1, 1, big=True)
+    hx0, hx1, hy0, hy1 = ROOF_HOLE
+    roof = [c for c in cells(BX0, BX1, BY0, BY1) if not (hx0 < c[0] < hx1 and hy0 < c[1] < hy1)]
+    edge = [((x, y), side) for x, y in roof for side, (dx, dy) in INWARD.items()
+            if not (BX0 < x + dx * G < BX1 and BY0 < y + dy * G < BY1)]
+    # around the hole, except its south side, where the stairs come up
+    edge += [((x, y), 'E') for x, y in roof if hx0 - G < x < hx0 and hy0 < y < hy1]
+    deck(s, 'SBR_IslRoof', roof, ROOF_Z, edge)
+    landing = cells(DECK_X0, BX1, DECK_Y0, BY1)
+    stair1_y = BY1 - 154
+    deck(s, 'SBR_IslDeck', landing, H1,
+         [((x, y), 'W') for x, y in landing if x < DECK_X0 + G and y < stair1_y - G // 2] +
+         [((x, y), 'S') for x, y in landing if y < DECK_Y0 + G])
+    stairs(s, 'SBR_IslStairs1', DECK_X0, stair1_y, 0, 'E')
+    stairs(s, 'SBR_IslStairs2', 1126, hy0, H1, 'S')
+    for k, (x, y) in enumerate([(-768, 2816), (0, 2816), (-768, 2560), (0, 2560), (512, 2560)]):
+        s.ref(f'SBR_IslLamp_{k}', '@InsLightFixture02', x, y, ROOF_Z - 36)
+        s.ref(f'SBR_IslLight_{k}', LIGHT_BASE, x, y, ROOF_Z - 90, opts=f'radius={LIGHT_RADIUS}')
+    s.ref('SBR_IslDeckLamp', '@InsLightFixture02', 1024, 3072, H1 - 32)
+    s.ref('SBR_IslDeckLight', LIGHT_BASE, 1024, 3072, H1 - 72, opts='radius=700')
+
+
+def weather_terminal(s: Spec, x: int, y: int):
+    s.comment('the Weather terminal (1.3): the game\'s weathers, and slots for modded ones (an empty form list)')
+    glob(s, WEATHER_FORCED)
+    s.op('new', 'FLST', MODDED_WEATHERS)
+    title = 'Sandbox Room Island: Weather'
+    head = f'{title.upper()}\n'
+    top = 'SBR_WeatherTerminal'
+    s.terminal(top, title, head + 'Changes the weather while you are on the island. It goes back to the island\'s '
+               'sunny afternoon when you pick it here, or when you leave.')
+    subs = [(group, list(ws)) for group, ws in WEATHERS]
+    subs.append(('Modded weathers', [(f'Modded slot {k}', '') for k in range(1, MODDED_WEATHER_SLOTS + 1)]))
+    for n, (group, ws) in enumerate(subs, 1):
+        sub = f'SBR_WeatherMenu_{key_of(group)}'
+        text = (f'For mod authors: add your weathers to the form list {MODDED_WEATHERS} in FO4Edit to try them '
+                'here. Slot 1 is the first entry of the list, and so on.') if not ws[0][1] else 'Pick a weather.'
+        s.terminal(sub, title, head + f'{group}: {text}')
+        sc = 'SandboxRoom:WeatherTerminalScript'
+        s.op('script', sub, sc)
+        s.op('prop', sub, sc, 'Weathers', 'Array of Object', ','.join('@' + w for _, w in subs[0][1] + subs[1][1]))
+        s.op('prop', sub, sc, 'ModdedWeathers', 'Object', '@' + MODDED_WEATHERS)
+        s.op('prop', sub, sc, 'SBR_WeatherForced', 'Object', '@' + WEATHER_FORCED)
+        s.op('prop', sub, sc, 'IslandLocation', 'Object', '@' + ISLAND_LOCATION)
+        first = 1 + (len(subs[0][1]) if n == 2 else 0)
+        for k, (text, w) in enumerate(ws):
+            s.op('menu', sub, (first + k) if w else WEATHER_MODDED_BASE + 1 + k, text, '-', '-')
+        s.op('menu', sub, WEATHER_SUNNY, 'Back to the sunny default', '-', '-')
+        s.op('menu', top, n, group, '@' + sub, '-')
+    sc = 'SandboxRoom:WeatherTerminalScript'
+    s.op('script', top, sc)
+    s.op('prop', top, sc, 'Weathers', 'Array of Object', '@' + ISLAND_WEATHER)
+    s.op('prop', top, sc, 'ModdedWeathers', 'Object', '@' + MODDED_WEATHERS)
+    s.op('prop', top, sc, 'SBR_WeatherForced', 'Object', '@' + WEATHER_FORCED)
+    s.op('prop', top, sc, 'IslandLocation', 'Object', '@' + ISLAND_LOCATION)
+    s.op('menu', top, WEATHER_SUNNY, 'Back to the sunny default', '-', '-')
+    s.ref(top + 'Ref', '@' + top, x, y, rz=FACE_SOUTH)
+    label(s, top + 'Label', 'Weather', x, y, 'S', 127, 34)
+
+
+def island_doors(s: Spec):
+    s.comment('the doors between the lobby and the island: load doors, each arriving in front of the other')
+    # lobby side: in an opening of the lobby's north wall (the hall's wall stays solid behind it)
+    s.outdoors, s.z0 = False, 0
+    s.ref('SBR_LobbyIslandDoor', '@HitDoorLg01Load', LOBBY_ISLAND_DOOR_X, LY1 - 8, rz=0, persistent=True, opts=SWAP)
+    s.ref('SBR_HeaderOutdoors', s.sign('THE ISLAND', 'Header'), LOBBY_ISLAND_DOOR_X, LY1 - WALL_FACE - 1, AI_SIGN_Z,
+          rz=SIGN_RZ['S'])
+    s.outdoors, s.z0 = True, ISLAND_Z
+    s.ref('SBR_IslandRoomDoor', '@HitDoorLg01Load', BX0 + 8, ISLAND_DOOR_Y, rz=90, persistent=True, opts=SWAP)
+    s.ref('SBR_IslHeaderRoom', s.sign('SANDBOX ROOM', 'Header'), BX0 + WALL_FACE + 1, ISLAND_DOOR_Y, 330,
+          rz=SIGN_RZ['E'])
+    s.op('teleport', 'SBR_LobbyIslandDoor', 'SBR_IslandRoomDoor', f'{BX0 + 160} {ISLAND_DOOR_Y} {ISLAND_Z + 4}', 90)
+    s.op('teleport', 'SBR_IslandRoomDoor', 'SBR_LobbyIslandDoor', f'{LOBBY_ISLAND_DOOR_X} {LY1 - 160} 4', 180)
+
+
+def island_markers(s: Spec):
+    """The island's worldspace and the markers the spawn terminals point to (before the terminals are made)."""
+    island_world(s)
+    s.outdoors, s.z0 = True, ISLAND_Z
+    s.comment('the island spawn points, and the marker of its zone (polling the player while the island is loaded)')
+    for k, (x, y) in enumerate(ISLAND_SPAWNS):
+        s.ref(f'SBR_IslandSpawn{k}', '@XMarkerHeading', x, y, 16, rz=k * 40 % 360, persistent=True)
+    s.ref('SBR_IslandZone', '@XMarkerHeading', 0, 0, 16, persistent=True)
+    s.outdoors, s.z0 = False, 0
+
+
+def island(s: Spec):
+    s.outdoors, s.z0 = True, ISLAND_Z
+    island_building(s)
+    s.comment('the terminals, against the building\'s north wall: the lobby\'s spawn terminals, then the weather')
+    for k, (_, top, text) in enumerate(sorted(PLACED_TERMINALS)):
+        x = ISLAND_TERMINAL_X0 + k * ISLAND_TERMINAL_PITCH
+        s.ref(top + 'IslandRef', '@' + top, x, ISLAND_TERMINAL_Y, rz=FACE_SOUTH)
+        label(s, top + 'IslandLabel', text, x, ISLAND_TERMINAL_Y, 'S', 127, 34)
+    weather_terminal(s, ISLAND_TERMINAL_X0 + len(PLACED_TERMINALS) * ISLAND_TERMINAL_PITCH, ISLAND_TERMINAL_Y)
+    s.comment('the open ground: stand-in buildings, barricades, trees and rocks; spawn points; the zone and button')
+    for k, (base, x, y, z, rz) in enumerate(ISLAND_PROPS):
+        s.ref(f'SBR_IslProp_{k}', '@' + base, x, y, z, rz=rz)
+    zone, zs = 'SBR_IslandZone', 'SandboxRoom:ArenaZoneScript'
+    s.op('remove', zone, 'VMAD')
+    s.op('script', zone, zs)
+    for prop, v in (('MinX', BX0), ('MaxX', BX1), ('MinY', BY0), ('MaxY', BY1), ('MaxZ', ISLAND_Z + ISLAND_ZONE_TOP)):
+        s.op('prop', zone, zs, prop, 'Float', v)
+    s.op('prop', zone, zs, 'Invert', 'Bool', 'True')
+    s.op('prop', zone, zs, 'World', 'Object', '@' + ISLAND_WORLD)
+    # a floating panel, finished on both faces: two pieces back to back on the line y = ISLAND_BUTTON_Y
+    L = ISLAND_BUTTON_Y
+    freeze_button(s, 'SBR_IslandButton', zone, 0, 0, ISLAND_BUTTON_Z,
+                  [(270, 0, L + 256, 0, L + 64 + 3, 'N'), (90, 0, L - 256, 0, L - 64 - 3, 'S')])
+    zone_props(s, zone, 'island', [f'SBR_IslandSpawn{k}' for k in range(len(ISLAND_SPAWNS))], 'SBR_IslandButton')
+    island_doors(s)
+    s.outdoors, s.z0 = False, 0
+
+    s.comment('the island\'s quest: a sunny afternoon while the player is there (IslandScript)')
+    s.op('new', 'QUST', 'SBR_Island')
+    s.op('set', 'SBR_Island', 'FULL', 'Sandbox Room Island')
+    s.op('set', 'SBR_Island', 'DNAM\\Flags', '1')  # Start Game Enabled
+    sc = 'SandboxRoom:IslandScript'
+    s.op('script', 'SBR_Island', sc)
+    for prop, v in (('IslandLocation', '@' + ISLAND_LOCATION), ('GameHour', '@GameHour'), ('TimeScale', '@TimeScale'),
+                    ('SBR_WeatherForced', '@' + WEATHER_FORCED)):
+        s.op('prop', 'SBR_Island', sc, prop, 'Object', v)
+
+
+def island_prunes(s: Spec):
+    for cx in ISLAND_CELLS:
+        for cy in ISLAND_CELLS:
+            s.op('prune', island_cell(cx, cy), 'SBR_')
+    s.op('prune', ISLAND_PERSISTENT, 'SBR_')
+
+
 def main():
     chests: dict = {}
     for i in load_items():
@@ -1364,8 +1932,17 @@ def main():
     main_plugin(s, chests)
     for d in DLCS:
         dlc_content(s, d, chests)
+    if ISLAND:
+        island(s)
     s.op('prune', CELL, 'SBR_')
+    if ISLAND:
+        island_prunes(s)
     s.op('prunerecords', 'SBR_')
+    if DROP_NAVM:
+        # SBR_DROPNAVM=LO-HI (hex object IDs): delete those navmeshes and their navmesh index entries, to start a
+        # navmesh over (the island's are past the room's 0x821-0x839)
+        s.op('dropnavm', *DROP_NAVM.split('-'))
+        s.op('remove', 'SBR_IslandRoomDoor', 'XNDP')  # the load door's link to its navmesh triangle
     SPEC.write_text('\n'.join(s.lines) + '\n', encoding='utf8')
     SIGNS_JSON.write_text(json.dumps(SIGNS, indent=1), encoding='utf8')
     for (f, name), items in sorted(chests.items()):

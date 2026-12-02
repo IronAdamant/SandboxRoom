@@ -32,16 +32,20 @@ TEX_DIR = 'SandboxRoom/Signs/'
 FONT = 'C:/Windows/Fonts/bahnschrift.ttf'
 # Lab signage: white text on dark slate, a thin cyan frame; headers get a cyan bar along the bottom.
 BACK, TEXT, ACCENT = (24, 34, 44), (236, 242, 246), (64, 196, 230)
-TEXTURE_SIZE = {'Label': (512, 128), 'Header': (1024, 256), 'Floor': (1024, 256)}
+TEXTURE_SIZE = {'Label': (512, 128), 'Header': (1024, 256), 'Floor': (1024, 256), 'Button': (1024, 512)}
+# Buttons (1.3, the arena's FREEZE / UNFREEZE): white text on signal red, a white frame.
+BUTTON_BACK, BUTTON_ACCENT = (196, 22, 22), (250, 250, 250)
 
 
 def render(text: str, kind: str) -> Image.Image:
     w, h = TEXTURE_SIZE[kind]
-    im = Image.new('RGB', (w, h), BACK)
+    button = kind == 'Button'
+    im = Image.new('RGB', (w, h), BUTTON_BACK if button else BACK)
     d = ImageDraw.Draw(im)
     edge = h // 16
-    d.rectangle([edge, edge, w - 1 - edge, h - 1 - edge], outline=ACCENT, width=max(2, h // 40))
-    if kind != 'Label':
+    d.rectangle([edge, edge, w - 1 - edge, h - 1 - edge], outline=BUTTON_ACCENT if button else ACCENT,
+                width=max(2, h // 40))
+    if kind not in ('Label', 'Button'):
         d.rectangle([edge * 3, h - edge * 4, w - 1 - edge * 3, h - edge * 3], fill=ACCENT)
     size = int(h * 0.55)
     while True:
@@ -55,7 +59,7 @@ def render(text: str, kind: str) -> Image.Image:
             break
         size -= 2
     tw, th = box[2] - box[0], box[3] - box[1]
-    shift = -edge if kind != 'Label' else 0
+    shift = -edge if kind not in ('Label', 'Button') else 0
     d.text(((w - tw) / 2 - box[0], (h - th) / 2 - box[1] + shift), text, font=font, fill=TEXT)
     return im
 

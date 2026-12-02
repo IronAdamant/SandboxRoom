@@ -1,21 +1,35 @@
 Scriptname SandboxRoom:SpawnTerminalScript extends Terminal
-{A spawn terminal menu (or submenu). Two kinds of menu:
-- a "how many" menu (CountSpawn set): menu item N spawns N of CountSpawn (1 to 10);
+{A spawn terminal menu (or submenu). Kinds of menu:
+- a "how many" menu (CountSpawn set): menu item N spawns N of CountSpawn (the menus offer 1, 2, 5 and 10);
+- a modded "how many" menu (ModdedList set, since 1.3): the same for entry ModdedSlot (1 = first) of ModdedList, a
+  form list that is empty in the Sandbox Room for mod authors to fill (FO4Edit);
 - a list menu (Spawns set): menu item N spawns one Spawns[N - 1].
 The two utility items remove or kill everything this family of terminals has spawned.
-Arena terminals (Zone set): each spawn lands at a random one of SpawnPoints and the zone tracks them, so they only
-have AI while the player is inside the arena. Without a Zone, spawns land around SBR_ArenaMarker.}
+The same terminals stand in the arena lobby and in the island's building (1.3): a spawn goes to the island's zone
+when the player is on the island (IslandLocation), else to the arena's. In a zone each spawn lands at a random one
+of its spawn points and the zone tracks it, so it only has AI while the player is in the zone. Without a Zone,
+spawns land around SBR_ArenaMarker.}
 
 Form[] Property Spawns Auto Const
 {Leveled actor lists or actors, in menu order (item ID 1 = first entry).}
 Form Property CountSpawn Auto Const
 {"How many" menus: the leveled actor list or actor that items 1 to MaxCount spawn that many of.}
+Form Property MixedMelee Auto Const
+{Mixed weapons menus of groups the game has no mixed list for (1.3): one spawn in MixedEvery is this melee version
+instead of CountSpawn. (A leveled list cannot hold it: it takes its looks from a leveled list itself.)}
+int Property MixedEvery = 3 Auto Const
+FormList Property ModdedList Auto Const
+{Modded "how many" menus: the list whose entry ModdedSlot is spawned.}
+int Property ModdedSlot = 0 Auto Const
 ObjectReference Property SBR_ArenaMarker Auto Const Mandatory
 SandboxRoom:SpawnTrackerScript Property SBR_Main Auto Const Mandatory
 ObjectReference[] Property SpawnPoints Auto Const
 {Arena: where spawns may land (one picked at random for each spawn).}
 SandboxRoom:ArenaZoneScript Property Zone Auto Const
 {Arena: the zone that freezes and wakes the spawns.}
+ObjectReference[] Property IslandSpawnPoints Auto Const
+SandboxRoom:ArenaZoneScript Property IslandZone Auto Const
+Location Property IslandLocation Auto Const
 Faction Property ForceFaction Auto Const
 {Spawns leave all their factions for this one (the hostile Brotherhood and Institute: always the player's enemies).}
 
@@ -23,35 +37,63 @@ int Property MaxCount = 10 AutoReadOnly
 int Property MenuRemoveAll = 900 AutoReadOnly
 int Property MenuKillAll = 901 AutoReadOnly
 
+bool Function OnIsland()
+	Return IslandZone && IslandLocation && Game.GetPlayer().IsInLocation(IslandLocation)
+EndFunction
+
+SandboxRoom:ArenaZoneScript Function TheZone()
+	If OnIsland()
+		Return IslandZone
+	EndIf
+	Return Zone
+EndFunction
+
 Event OnMenuItemRun(int auiMenuItemID, ObjectReference akTerminalRef)
+	SandboxRoom:ArenaZoneScript z = TheZone()
 	If auiMenuItemID == MenuRemoveAll
-		If Zone
-			Zone.RemoveAll()
+		If z
+			z.RemoveAll()
 		Else
 			SBR_Main.RemoveAll()
 		EndIf
 	ElseIf auiMenuItemID == MenuKillAll
-		If Zone
-			Zone.KillAll()
+		If z
+			z.KillAll()
 		Else
 			SBR_Main.KillAll()
 		EndIf
-	ElseIf CountSpawn && auiMenuItemID >= 1 && auiMenuItemID <= MaxCount
+	ElseIf (CountSpawn || ModdedList) && auiMenuItemID >= 1 && auiMenuItemID <= MaxCount
+		Form what = CountSpawn
+		If ModdedList
+			If ModdedSlot < 1 || ModdedSlot > ModdedList.GetSize()
+				Debug.Notification("Modded slot " + ModdedSlot + " is empty. Mod authors: add an NPC or leveled list to SBR_ModdedEnemies (FO4Edit).")
+				Return
+			EndIf
+			what = ModdedList.GetAt(ModdedSlot - 1)
+		EndIf
 		int i = 0
 		While i < auiMenuItemID
-			SpawnOne(CountSpawn)
+			Form one = what
+			If MixedMelee && Utility.RandomInt(1, MixedEvery) == 1
+				one = MixedMelee
+			EndIf
+			SpawnOne(one, z)
 			i += 1
 		EndWhile
 	ElseIf Spawns && auiMenuItemID >= 1 && auiMenuItemID <= Spawns.Length
-		SpawnOne(Spawns[auiMenuItemID - 1])
+		SpawnOne(Spawns[auiMenuItemID - 1], z)
 	EndIf
 EndEvent
 
-Function SpawnOne(Form akSpawn)
+Function SpawnOne(Form akSpawn, SandboxRoom:ArenaZoneScript akZone)
 	ObjectReference point = SBR_ArenaMarker
+	ObjectReference[] points = SpawnPoints
+	If akZone && akZone == IslandZone
+		points = IslandSpawnPoints
+	EndIf
 	float spread = 300.0
-	If SpawnPoints && SpawnPoints.Length > 0
-		point = SpawnPoints[Utility.RandomInt(0, SpawnPoints.Length - 1)]
+	If points && points.Length > 0
+		point = points[Utility.RandomInt(0, points.Length - 1)]
 		spread = 150.0
 	EndIf
 	; Spread spawns out a little so a group does not stack on one point.
@@ -62,9 +104,9 @@ Function SpawnOne(Form akSpawn)
 		a.RemoveFromAllFactions()
 		a.AddToFaction(ForceFaction)
 	EndIf
-	Debug.Trace(self + " SandboxRoom spawn: placed " + spawned + " at " + point + " (zone " + Zone + ")")
-	If Zone
-		Zone.Track(spawned)
+	Debug.Trace(self + " SandboxRoom spawn: placed " + spawned + " at " + point + " (zone " + akZone + ")")
+	If akZone
+		akZone.Track(spawned)
 	Else
 		SBR_Main.Track(spawned)
 	EndIf

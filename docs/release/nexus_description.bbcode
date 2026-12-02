@@ -42,12 +42,23 @@ Console alternative: [font=Courier New]coc SandboxRoom[/font] (no return point t
 
 [b]The Arena[/b] - through the door under the ARENA sign.
 [list]
-[*]A lobby of spawn terminals: Base Game, Automatron, Far Harbor and Nuka-World.
-[*]Pick a group (Humans, Synths and Robots, Super Mutants, Creatures, Legendaries), pick an enemy, then pick how many: 1 to 10. Each lands at a random spot in the arena.
+[*]A lobby of spawn terminals: Base Game, Automatron, Far Harbor, Nuka-World and Modded.
+[*]Pick a group (Humans, Synths and Robots, Super Mutants, Creatures, Legendaries), pick an enemy, then [i](new in 1.3)[/i] its weapons if it carries any - [b]Mixed weapons, Ranged only or Melee only[/b] - and how many: 1, 2, 5 or 10. Each lands at a random spot in the arena.
 [*]A large open space with rocks, mounds and dead trees - no buildings - and railed balconies at two heights to shoot from.
 [*][b]Enemies stay frozen while you are outside the arena and wake up the moment you walk in[/b] - and freeze again when you leave. They can't follow you out of the arena: step back into the lobby to catch your breath.
 [*][b]Rounds[/b] [i](new in 1.1)[/i]: [b]you can't die in the arena[/b]. Going down ends the round: the enemies still standing freeze, healed, back at their spawn points, and you are healed. Once you are up, a message tells you which knockout it was and how long you lasted, and the next round starts 13 seconds later. Walk out into the lobby to stop.
+[*][b]Freeze button[/b] [i](new in 1.3)[/i]: the big red sign on the wall facing the doors. Shoot it (or use it) to freeze the enemies where they stand; it then reads UNFREEZE, and wakes them again.
+[*][b]Out of the arena, they are not enemies[/b] [i](new in 1.3)[/i]: walk out and the frozen spawns stop counting as hostile, so crafting stations, waiting and sleeping work right next door. You can still shoot them, with no crime and no companion disapproval.
 [*]"Kill everything spawned" and "Remove everything spawned" clean up.
+[*][b]Modded enemies[/b] [i](new in 1.3)[/i]: a terminal with ten empty slots for mod authors. Add your actors or leveled lists to the form list [font=Courier New]SBR_ModdedEnemies[/font] in FO4Edit (in your own plugin) and spawn them here.
+[/list]
+
+[b]The Island[/b] [i](new in 1.3)[/i] - through the door under THE ISLAND sign in the arena lobby.
+[list]
+[*]An outdoor arena: a round, flat island in an endless sea, [b]always a sunny afternoon[/b] - no debug sky.
+[*]An Institute-style building with the same spawn terminals as the lobby, a [b]Weather terminal[/b] and the door back. Enemies land out on the island and [b]freeze while you are inside the building[/b], just like the lobby. Stairs inside lead up to the [b]roof[/b], which counts as outside.
+[*]Empty shacks, barricades, trees and rocks for cover, and a floating freeze button.
+[*]Weather terminal: the Commonwealth's, Far Harbor's and Nuka-World's weathers, and ten empty slots for modded weathers (form list [font=Courier New]SBR_ModdedWeathers[/font]). Leaving the island puts the weather and the clock back.
 [/list]
 
 [b]Perks & Stats[/b] [i](new in 1.1)[/i] - through the door under the PERKS & STATS sign on the north wall: six terminals in a row.
@@ -93,13 +104,22 @@ The plugin is ESL-flagged (a light plugin): it doesn't use up a load order slot.
 
 [size=4][b]Compatibility[/b][/size]
 [list]
-[*]Everything happens in its own new interior cell. The mod does not edit any vanilla records, except the navmesh info map that every mod adding a navmesh has to touch.
+[*]Everything happens in its own new interior cell and its own new island worldspace. The mod does not edit any vanilla records, except the navmesh info map that every mod adding a navmesh has to touch.
 [*]Load order: anywhere.
 [*]Safe to add to an existing save.
 [/list]
 
 [size=4][b]Changelog[/b][/size]
 [list]
+[*][b]1.3.0[/b]
+[list]
+[*][b]New: weapon choice[/b] for armed enemies - Mixed weapons, Ranged only or Melee only. Spawn counts are now 1, 2, 5 or 10.
+[*][b]New: freeze button[/b] in the arena - shoot it to freeze or unfreeze the enemies.
+[*][b]New: spawns are not hostile outside the arena[/b] - crafting, waiting and sleeping work. You can still kill them, with no crime.
+[*][b]New: The Island[/b] - an outdoor arena on a sunny island in an endless sea, through a door in the arena lobby, with a Weather terminal.
+[*][b]New: Modded enemies and Modded weather slots[/b] for mod authors (fill them in FO4Edit).
+[*]The holotape can be crafted for free at a chemistry station.
+[/list]
 [*][b]1.2.0[/b]
 [list]
 [*][b]New: Lighting terminal[/b] - set every light in the room to 20, 40, 60, 80 or 100%. 60% is the new default; 100% is the old lighting. Without an ENB the room was too bright, and it drowned out face-lighting mods.

@@ -7,6 +7,7 @@ ceiling lights.
 **Main hall**
 - **Crafting stations** along the north wall: weapons, armor, chemistry, cooking, the Automatron robot workbench,
   the Nuka-World Nuka-Mixer, and power armor with **three empty power armor frames** beside it.
+- The **holotape** can also be crafted, free, at a chemistry station (1.3, `SBR_co_Holotape`).
 - **Storage**: signed sections of lab filing cabinets along the walls, each with a header sign, an Institute
   shelf and a label on every cabinet. The cabinets never run out: whatever you take is put straight back.
   - Weapons & Ammo: Ballistic Guns, Energy Weapons, Heavy Weapons, Melee Weapons, Explosives, Ammo (all of it,
@@ -39,10 +40,35 @@ ceiling lights.
 - The hostile Brotherhood of Steel and Institute entries spawn from the room's copies of the game's lists, which
   spawn nothing until the story turns those factions hostile; the room's spawns are moved into their own faction,
   an enemy of the player, so they stay hostile whatever the Factions terminal says.
-- Pick an enemy on a lobby terminal, then how many (1 to 10). Each one lands at a random spot across the arena with full AI, but stays frozen while you
+- Pick an enemy on a lobby terminal, then how many. Each one lands at a random spot across the arena with full AI, but stays frozen while you
   are outside the arena and wakes up as soon as you step through a door (and freezes again when you leave).
 - Enemies can't leave the arena: its navmesh (arena floor, balconies and stairs) is not connected to the lobby's,
   so they have no path through the doors.
+- Weapons (1.3): armed enemies get a weapons menu (Mixed, Ranged only, Melee only) before the count (1, 2, 5,
+  10). The game's own lists where it has them (raider and super mutant melee/ranged lists); otherwise the room's
+  melee and ranged NPCs (`SBR_Enc<Group>Melee/Ranged`: a group's look from its leveled list as template, every
+  template flag but Inventory, and a melee or ranged weapon list as inventory). Mixed without a game list spawns the
+  ranged list with one in three the melee NPC (SpawnTerminalScript `MixedMelee`): a leveled list may not hold an
+  actor templated on a leveled list (the Creation Kit warns and drops it).
+- Freeze button (1.3): `SBR_FreezeButtonPanel` on the south wall, facing the doors, with FREEZE/UNFREEZE signs the
+  zone swaps. Shooting it (hit event) or activating it toggles the freeze (ArenaZoneScript `PressButton`).
+- Peace (1.3): leaving the zone strips the spawns of their factions (remembered as bit masks over the
+  `SBR_TeamFactions` list), puts them in `SBR_PeaceFaction` with aggression 0 and stops combat, so crafting,
+  waiting and sleeping work nearby; a hit sends a spawn back to its factions, entering the zone restores all.
+- Modded enemies (1.3): a fifth lobby terminal spawning the ten slots of the form list `SBR_ModdedEnemies`,
+  empty, for mod authors to fill from their own plugin in FO4Edit.
+
+**The Island** (1.3; worldspace `SBRIsland`, through the load door under THE ISLAND sign in the lobby's north wall)
+- A round flat island (made in xEdit: 4x4 cells of LAND, flat at z 128 out to 4352 units, beach to the sea floor)
+  in Far Harbor's ocean water, a clear climate, under the location `SBR_IslandLocation` (child of
+  `SBR_Location`, which the holotape menus check).
+- An Institute-style building (the room's kit) with the spawn terminals (the same ones as the lobby: their script
+  sends spawns to the island's points when the player is on the island), a Weather terminal (game weathers plus
+  `SBR_ModdedWeathers`) and the load door back. Stairs inside to a deck and up to the railed roof. The island's
+  zone is everything outside the building (an inverted box), so spawns freeze while you are inside.
+- Cover: empty shacks, barricades, maples and rocks; a floating freeze button south of the building.
+- `SBR_Island` quest (IslandScript): on arrival time scale 1 and 15:00 (reset every ten minutes); on leaving, the
+  time scale back and any forced weather released.
 
 **Perks & Stats** (new in 1.1; through the door under the PERKS & STATS sign in the hall's north wall): a small
 room with six terminals in a labelled row, facing the door. All scripted, no F4SE.
@@ -148,6 +174,21 @@ a build with walls over the arena doorways:
 2. In the Creation Kit: load `Sandbox Room.esp` as the active file, open the SandboxRoom cell, generate,
    finalize, save, close.
 3. `python tools/build/build.py ...` (removes the walls; the cut navmesh stays).
+
+The island (1.3, worldspace `SBRIsland`) is navmeshed the same way, a cell at a time, with a wall over the
+building's doorway (`SBR_NAVCUT=1` adds it) so its enemies stay outside:
+
+1. `SBR_NAVCUT=1 python tools/build/build.py ...`. To start the island's navmesh over, add
+   `SBR_DROPNAVM=83A-FFF` (deletes this plugin's navmeshes from 0x83A up, the room's being 0x821-0x839, their
+   navmesh index entries and the island load door's navmesh link).
+2. For each of the twelve cells with land (x -2..1, y -2..1 without the corners), in a Creation Kit session of
+   its own (it crashed doing several in one): launch, load the plugin as the active file, then from the
+   AgentCreationKit folder `PYTHONPATH=. python tools/build/ck_island.py navmesh X Y` (opens the cell, Recast,
+   Finalize), `python -m ack ck save`, close. Do not build between cells.
+3. `python tools/build/renumber.py "<Data>/Sandbox Room.esp"`: the Creation Kit numbers new navmeshes past the
+   light plugin's 0xFFF. Renumber them with this script, not with the build: island navmeshes renumbered
+   through xEdit crashed the Creation Kit on load.
+4. `python tools/build/build.py ...` (removes the wall).
 
 After any Creation Kit save, re-run `build.py`: it also resets the header's next object ID, so new forms stay
 inside the ESL range. New forms get free IDs from 0x800 to 0xFFF, then from 0x001 (the plugin's header version,
