@@ -36,8 +36,8 @@ MAIN = 'Sandbox Room.esp'
 AUTHOR = 'Deadmansprice'
 DESCRIPTION = ('Sandbox Room: a testing facility reached by holotape. Refilling storage, crafting stations, a target '
                'range with holographic targets, an arena whose enemies wake when you walk in, a Perks & Stats '
-               'room for S.P.E.C.I.A.L., perks, level and faction relations, and a Hack and Lock Practice room. '
-               'Requires all DLC.')
+               'room for S.P.E.C.I.A.L., perks, level and faction relations, a Hack and Lock Practice room, and an '
+               'outdoor island. Requires all DLC.')
 # One plugin for everything (since 1.0): the DLC content is part of Sandbox Room.esp, so it needs these masters, in
 # load order. (Before, each DLC had its own add-on plugin; most copies of the game now include all the DLC.)
 DLC_MASTERS = ['DLCRobot.esm', 'DLCCoast.esm', 'DLCworkshop02.esm', 'DLCworkshop03.esm', 'DLCNukaWorld.esm']
@@ -740,8 +740,8 @@ def light(s: Spec, edid: str, x: int, y: int, z: int, radius: int = LIGHT_RADIUS
     room_light(s, edid, x, y, z - 40, radius)
 
 
-def light_marker(level: int) -> str:
-    return f'SBR_LightLevel{level}Marker'
+def light_marker(level: int, prefix: str = 'SBR_LightLevel') -> str:
+    return f'{prefix}{level}Marker'
 
 
 def light_levels(s: Spec):
@@ -758,13 +758,13 @@ def light_levels(s: Spec):
     s.op('set', LIGHT_GLOBAL, 'FLTV', LIGHT_DEFAULT)
 
 
-def room_light(s: Spec, edid: str, x: int, y: int, z: int, radius: int):
-    """A room light, once per light level, each under its level's marker. The 100% one keeps the plain editor ID
-    and LIGHT_BASE (the light of 1.0 and 1.1)."""
+def room_light(s: Spec, edid: str, x: int, y: int, z: int, radius: int, markers: str = 'SBR_LightLevel'):
+    """A room light, once per light level, each under its level's marker (markers: their editor ID prefix, see
+    light_marker). The 100% one keeps the plain editor ID and LIGHT_BASE (the light of 1.0 and 1.1)."""
     for level in LIGHT_LEVELS:
         full = level == 100
         s.ref(edid if full else f'{edid}_L{level}', LIGHT_BASE if full else f'@SBR_Light{level}', x, y, z,
-              opts=f'radius={radius} parent={light_marker(level)}')
+              opts=f'radius={radius} parent={light_marker(level, markers)}')
 
 
 EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}  # turns a deck edge piece (made for the cell's south edge)
@@ -1470,30 +1470,34 @@ LIGHTING_TERMINAL_Y = -48                  # hall west wall, between the Misc ca
                                            # Lock door (its frame from y 28): a few steps behind the arrival point
 
 
-def lighting_terminal(s: Spec):
-    s.comment('the Lighting terminal (1.2), by the Hack and Lock Practice door: dims every light in the room')
-    term, sc = 'SBR_LightingTerminal', 'SandboxRoom:LightingTerminalScript'
-    s.terminal(term, 'Sandbox Room: Lighting',
-               'SANDBOX ROOM\nLIGHTING\nSets how bright the lights are, everywhere in the Sandbox Room. '
-               f'{LIGHT_DEFAULT}% is the default; 100% is the lighting of earlier versions. With an ENB, its own '
-               'settings decide how much of this shows.')
+def lighting_terminal(s: Spec, term: str = 'SBR_LightingTerminal', title: str = 'Sandbox Room: Lighting',
+                      text: str = '', markers: str = 'SBR_LightLevel', level_global: str = LIGHT_GLOBAL,
+                      place: tuple = (X0 + 106, LIGHTING_TERMINAL_Y, 'E')):
+    """A Lighting terminal: dims the lights placed under markers' level markers (the room's, by default)."""
+    sc = 'SandboxRoom:LightingTerminalScript'
+    text = text or ('SANDBOX ROOM\nLIGHTING\nSets how bright the lights are, everywhere in the Sandbox Room. '
+                    f'{LIGHT_DEFAULT}% is the default; 100% is the lighting of earlier versions. With an ENB, its own '
+                    'settings decide how much of this shows.')
+    s.terminal(term, title, text)
     for level in LIGHT_LEVELS:
-        s.op('body', term, f'Lights: {level}%', f'GetGlobalValue:@{LIGHT_GLOBAL}:{level}')
+        s.op('body', term, f'Lights: {level}%', f'GetGlobalValue:@{level_global}:{level}')
     # the menu offers the levels it is not at now (conditions only test "equals": one copy per current level)
-    notes = {LIGHT_DEFAULT: ' (default)', 100: ' (earlier versions)'}
+    notes = {LIGHT_DEFAULT: ' (default)', 100: ' (earlier versions)' if markers == 'SBR_LightLevel' else ''}
     for current in LIGHT_LEVELS:
         for n, level in enumerate(LIGHT_LEVELS, 1):
             if level != current:
                 s.op('menu', term, n, f'{level}%{notes.get(level, "")}', '-',
-                     f'GetGlobalValue:@{LIGHT_GLOBAL}:{current}')
+                     f'GetGlobalValue:@{level_global}:{current}')
     s.op('script', term, sc)
-    s.op('prop', term, sc, 'Markers', 'Array of Object', ','.join('@' + light_marker(lv) for lv in LIGHT_LEVELS))
+    s.op('prop', term, sc, 'Markers', 'Array of Object',
+         ','.join('@' + light_marker(lv, markers) for lv in LIGHT_LEVELS))
     step = LIGHT_LEVELS[0]
     assert LIGHT_LEVELS == [step * n for n in range(1, len(LIGHT_LEVELS) + 1)], 'the script takes item N as N * Step'
     s.op('prop', term, sc, 'Step', 'Int32', step)
-    s.op('prop', term, sc, 'Current', 'Object', '@' + LIGHT_GLOBAL)
-    s.ref(term + 'Ref', '@' + term, X0 + 106, LIGHTING_TERMINAL_Y, rz=FACE_EAST)
-    label(s, term + 'Label', 'Lighting', X0 + 106, LIGHTING_TERMINAL_Y, 'E', 127, 34)
+    s.op('prop', term, sc, 'Current', 'Object', '@' + level_global)
+    x, y, face = place
+    s.ref(term + 'Ref', '@' + term, x, y, rz={'E': FACE_EAST, 'W': FACE_WEST, 'N': FACE_NORTH, 'S': FACE_SOUTH}[face])
+    label(s, term + 'Label', 'Lighting', x, y, face, 127, 34)
 
 
 def main_plugin(s: Spec, chests: dict):
@@ -1503,6 +1507,8 @@ def main_plugin(s: Spec, chests: dict):
         s.op('master', m)
     s.op('header', 'CNAM', AUTHOR)
     s.op('header', 'SNAM', DESCRIPTION)
+    # a full plugin since 1.3: the game does not load a light (ESL) plugin's landscape, and the island needs its own
+    s.op('esl', '0')
     hall(s)
     hall_galleries(s)
     target_range(s)
@@ -1515,6 +1521,7 @@ def main_plugin(s: Spec, chests: dict):
         s.ref(f'SBR_PowerArmorFrame_{n}', '@PowerArmorFrameFurnitureNoCore', x, Y1 - 190, rz=FACE_SOUTH)
 
     storage(s, chests)
+    s.comment('the Lighting terminal (1.2), by the Hack and Lock Practice door: dims every light in the room')
     lighting_terminal(s)
 
     s.comment('globals, holotape and the quest that hands it out once the player has a Pip-Boy')
@@ -1614,8 +1621,13 @@ ISLAND_CELLS = range(-2, 2)                 # exterior cells -2..1 on both axes:
 ISLAND_CLIMATE = 'SBR_IslandClimate'
 ISLAND_WEATHER = 'CommonwealthClearestSkies'
 ISLAND_Z = 128                              # the island's flat top; the sea is at 0
-ISLAND_FLAT_R, ISLAND_SHORE_R = 4352, 5120  # flat to here, then a beach down to the water line just past the shore
-ISLAND_LAND_TEX, ISLAND_SEABED_TEX = 'LPreWarGreenLawn01NoGrass', 'LOceanFloor01'
+# The coastline (1.3.0 test feedback: "irregular, as is natural, with beaches"): the flat top reaches shore_radius(a)
+# at angle a (a few overlapping waves, and a headland in the south for the freeze button's tower), then a sand
+# beach beach_width(a) wide slopes down to just under the water line, then the sea floor falls away.
+SHORE_R0, SHORE_WAVES = 4750, [(200, 3, 0.7), (150, 5, 2.1), (90, 7, 4.0)]  # (amplitude, frequency, phase)
+HEADLAND = (-90, 900, 9.0)                  # angle (degrees), how far out, half-width (degrees)
+BEACH_W0, BEACH_WAVE = 650, (150, 2, 1.3)
+ISLAND_LAND_TEX, ISLAND_SAND_TEX, ISLAND_SEABED_TEX = 'LPreWarGreenLawn01NoGrass', 'LCoastSandDry01', 'LOceanFloor01'
 # the building: inside x BX0..BX1, y BY0..BY1, two storeys high; a deck at storey 1 in its north-east corner, stairs
 # from the ground up to the deck and from the deck to the roof (an opening in the roof over the deck's east side)
 BX0, BX1, BY0, BY1 = -1280, 1280, 2304, 3328
@@ -1629,7 +1641,10 @@ LOBBY_ISLAND_DOOR_X = 1152                  # the room's side: in the lobby's no
 ISLAND_TERMINAL_Y = BY1 - 106
 ISLAND_TERMINAL_X0, ISLAND_TERMINAL_PITCH = -1000, 200
 ISLAND_ZONE_TOP = 500                       # the building's ground floor and deck are out of the zone, its roof in it
-ISLAND_BUTTON_Y, ISLAND_BUTTON_Z = 1500, 220  # the floating button, between the building and the open ground
+# the freeze button: on top of a small Institute-style tower on the southern headland, right at the beach
+TOWER_HALF = 384                            # the tower and its walls' cells: x and y -384..384 around its centre
+ISLAND_LIGHT_MARKERS, ISLAND_LIGHT_GLOBAL = 'SBR_IslLightLevel', 'SBR_IslLightLevel'  # the building's own levels
+ISLAND_LIGHTING_Y = ISLAND_DOOR_Y + 300     # its Lighting terminal: on the west wall, by the door from the room
 ISLAND_SPAWNS = [(-2600, 1200), (2600, 1200), (-3400, -200), (0, 300), (3400, -200), (-1800, -1400), (1800, -1400),
                  (-3000, -2400), (0, -2200), (3000, -2400), (-1200, -3600), (1200, -3600)]
 # (base, x, y, z, rotation): stand-in buildings (empty), barricades, trees and rocks, away from the spawn points
@@ -1677,18 +1692,58 @@ def island_cell(x: int, y: int) -> str:
     return f'SBRIsland{n(x)}{n(y)}'
 
 
-def island_height(x: float, y: float) -> float:
-    """The ground's height at a point: flat inside ISLAND_FLAT_R, a beach to the shore, then the sea floor falling
-    away to the worldspace's default land height."""
-    r = (x * x + y * y) ** 0.5
-    points = [(0, ISLAND_Z), (ISLAND_FLAT_R, ISLAND_Z), (ISLAND_SHORE_R, -96), (6400, -1024), (8192, -2048),
-              (1e9, -2048)]
+def shore_radius(a: float) -> float:
+    """How far the island's flat top reaches at angle a (radians, from +X towards +Y)."""
+    import math
+    r = SHORE_R0 + sum(amp * math.sin(k * a + ph) for amp, k, ph in SHORE_WAVES)
+    d = math.degrees(a) - HEADLAND[0]
+    d = (d + 180) % 360 - 180
+    return r + HEADLAND[1] * math.exp(-(d / HEADLAND[2]) ** 2)
+
+
+def beach_width(a: float) -> float:
+    import math
+    amp, k, ph = BEACH_WAVE
+    return BEACH_W0 + amp * math.sin(k * a + ph)
+
+
+def eased(points: list, r: float) -> float:
     for (r0, h0), (r1, h1) in zip(points, points[1:]):
         if r <= r1:
             t = (r - r0) / (r1 - r0)
             t = t * t * (3 - 2 * t)  # eased, no creases
             return h0 + (h1 - h0) * t
-    return -2048
+    return points[-1][1]
+
+
+def island_height(x: float, y: float) -> float:
+    """The ground's height at a point: flat inside the shore radius, a sand beach down to just under the water
+    line, then the sea floor falling away to the worldspace's default land height."""
+    import math
+    r, a = math.hypot(x, y), math.atan2(y, x)
+    f, w = shore_radius(a), beach_width(a)
+    return eased([(0, ISLAND_Z), (f, ISLAND_Z), (f + w, -64), (f + w + 1300, -1100), (f + w + 2600, -2048),
+                  (1e9, -2048)], r)
+
+
+def sand_opacity(x: float, y: float) -> float:
+    """The beach's sand over the grass: from a little inside the shore radius outwards."""
+    import math
+    r, a = math.hypot(x, y), math.atan2(y, x)
+    return eased([(0, 0.0), (shore_radius(a) - 350, 0.0), (shore_radius(a) - 50, 1.0), (1e9, 1.0)], r)
+
+
+def seabed_opacity(h: float) -> float:
+    """The sea floor over the sand, as the water deepens."""
+    return eased([(0, 0.0), (250, 0.0), (650, 1.0), (1e9, 1.0)], -h)
+
+
+def tower_centre() -> tuple[int, int]:
+    """The freeze button's tower: on the headland, its seaward side at the start of the beach."""
+    import math
+    a = math.radians(HEADLAND[0])
+    r = round(shore_radius(a) - TOWER_HALF - 100)
+    return round(r * math.cos(a)), round(r * math.sin(a))
 
 
 def land_data(cx: int, cy: int) -> tuple[str, str, str]:
@@ -1720,16 +1775,9 @@ def land_data(cx: int, cy: int) -> tuple[str, str, str]:
 
 
 def quadrant_textures(cx: int, cy: int) -> str:
-    """Base textures for a cell's quadrants (bottom left, bottom right, top left, top right): grass where any of it
-    is near the island, sea floor where all of it is out at sea."""
-    out = []
-    half = CELL_SIZE // 2
-    for q in range(4):
-        x0, y0 = cx * CELL_SIZE + (q % 2) * half, cy * CELL_SIZE + (q // 2) * half
-        nx, ny = min(max(0, x0), x0 + half), min(max(0, y0), y0 + half)
-        near = (nx * nx + ny * ny) ** 0.5
-        out.append('@' + (ISLAND_LAND_TEX if near < ISLAND_SHORE_R - 200 else ISLAND_SEABED_TEX))
-    return ','.join(out)
+    """Base textures for a cell's quadrants: grass. The beach's sand and the sea floor are alpha layers over it,
+    painted per vertex after the build (land_layers.py: xEdit cannot write them)."""
+    return ','.join(['@' + ISLAND_LAND_TEX] * 4)
 
 
 def island_world(s: Spec):
@@ -1805,11 +1853,37 @@ def island_building(s: Spec):
          [((x, y), 'S') for x, y in landing if y < DECK_Y0 + G])
     stairs(s, 'SBR_IslStairs1', DECK_X0, stair1_y, 0, 'E')
     stairs(s, 'SBR_IslStairs2', 1126, hy0, H1, 'S')
+    # the building's own light levels (1.3.0 test: too bright), 60% at first, and its Lighting terminal
+    island_light_levels(s)
     for k, (x, y) in enumerate([(-768, 2816), (0, 2816), (-768, 2560), (0, 2560), (512, 2560)]):
         s.ref(f'SBR_IslLamp_{k}', '@InsLightFixture02', x, y, ROOF_Z - 36)
-        s.ref(f'SBR_IslLight_{k}', LIGHT_BASE, x, y, ROOF_Z - 90, opts=f'radius={LIGHT_RADIUS}')
+        room_light(s, f'SBR_IslLight_{k}', x, y, ROOF_Z - 90, LIGHT_RADIUS, ISLAND_LIGHT_MARKERS)
     s.ref('SBR_IslDeckLamp', '@InsLightFixture02', 1024, 3072, H1 - 32)
-    s.ref('SBR_IslDeckLight', LIGHT_BASE, 1024, 3072, H1 - 72, opts='radius=700')
+    room_light(s, 'SBR_IslDeckLight', 1024, 3072, H1 - 72, 700, ISLAND_LIGHT_MARKERS)
+    lighting_terminal(s, 'SBR_IslLightingTerminal', 'Sandbox Room Island: Lighting',
+                      'SANDBOX ROOM ISLAND\nLIGHTING\nSets how bright the lights are in this building. '
+                      f'{LIGHT_DEFAULT}% is the default.', ISLAND_LIGHT_MARKERS, ISLAND_LIGHT_GLOBAL,
+                      (BX0 + 106, ISLAND_LIGHTING_Y, 'E'))
+
+
+def island_light_levels(s: Spec):
+    """The island building's light levels: an enable-parent marker per level (the room's light bases), and the
+    global holding the current level."""
+    for level in LIGHT_LEVELS:
+        s.ref(light_marker(level, ISLAND_LIGHT_MARKERS), '@XMarker', BX0 + 200, ISLAND_LIGHTING_Y, 16,
+              persistent=True, opts='' if level == LIGHT_DEFAULT else 'disabled')
+    glob(s, ISLAND_LIGHT_GLOBAL)
+    s.op('set', ISLAND_LIGHT_GLOBAL, 'FLTV', LIGHT_DEFAULT)
+
+
+def island_tower(s: Spec, tx: int, ty: int):
+    """The freeze button's tower: two storeys of Institute wall around a 512 square, a roof with railings."""
+    h = TOWER_HALF - G // 2  # the inner square's half width: the outer walls stand in the ring of cells around it
+    outer_ring(s, 'SBR_IslTower', tx - h, tx + h, ty - h, ty + h, {}, BUILDING_TIERS)
+    roof = cells(tx - h, tx + h, ty - h, ty + h)  # like the building's: the outer walls' faces are 32 further out
+    edge = [((x, y), side) for x, y in roof for side, (dx, dy) in INWARD.items()
+            if not (tx - h < x + dx * G < tx + h and ty - h < y + dy * G < ty + h)]
+    deck(s, 'SBR_IslTowerRoof', roof, ROOF_Z, edge)
 
 
 def weather_terminal(s: Spec, x: int, y: int):
@@ -1895,10 +1969,12 @@ def island(s: Spec):
         s.op('prop', zone, zs, prop, 'Float', v)
     s.op('prop', zone, zs, 'Invert', 'Bool', 'True')
     s.op('prop', zone, zs, 'World', 'Object', '@' + ISLAND_WORLD)
-    # a floating panel, finished on both faces: two pieces back to back on the line y = ISLAND_BUTTON_Y
-    L = ISLAND_BUTTON_Y
-    freeze_button(s, 'SBR_IslandButton', zone, 0, 0, ISLAND_BUTTON_Z,
-                  [(270, 0, L + 256, 0, L + 64 + 3, 'N'), (90, 0, L - 256, 0, L - 64 - 3, 'S')])
+    # on its tower at the southern beach (1.3.0 test: it floated), finished on both faces: two pieces back to back
+    # on the line y = L
+    tx, L = tower_centre()
+    island_tower(s, tx, L)
+    freeze_button(s, 'SBR_IslandButton', zone, 0, 0, ROOF_Z,
+                  [(270, tx, L + 256, tx, L + 64 + 3, 'N'), (90, tx, L - 256, tx, L - 64 - 3, 'S')])
     zone_props(s, zone, 'island', [f'SBR_IslandSpawn{k}' for k in range(len(ISLAND_SPAWNS))], 'SBR_IslandButton')
     island_doors(s)
     s.outdoors, s.z0 = False, 0

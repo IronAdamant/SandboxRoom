@@ -302,7 +302,8 @@ EndFunction
 ; A new spawn: its factions and aggression remembered, then frozen or awake, enemy or at peace, to match the player
 ; and the round.
 Function Track(ObjectReference akRef)
-	If spawned == None
+	If spawned == None || masks0 == None || aggro == None
+		; first spawn, or a save from 1.2 (spawned kept, the 1.3 arrays never made): start the lists over
 		spawned = new ObjectReference[0]
 		masks0 = new int[0]
 		masks1 = new int[0]

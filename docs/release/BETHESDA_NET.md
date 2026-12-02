@@ -36,7 +36,8 @@ Vault-Tec Workshop). One creation carries both platforms.
 3. File > Upload Plugin and Archive to Bethesda.net > the Sandbox Room creation (Edit Creation, or Create New).
    Text: `bethesda_net_description_1000.txt`; categories Cheats, Gameplay, Utilities, Load Order Neutral.
 4. Select Data To Upload: PC and Xbox ticked, plugin `Sandbox Room.esp`, "Upload as Light Master" UNticked
-   (it is already a light plugin through its ESL flag), Include Archives ticked.
+   (since 1.3 it is a regular plugin on purpose: as a light plugin the island's landscape would not load in game),
+   Include Archives ticked.
    **Xbox: always Generate.** Never upload `_xbox` archives made with Archive2: its XBoxDDS format keeps the
    textures in the PC layout, which the console cannot use (1.0.0 shipped those; Xbox players reported pink signs).
    Generate tiles them for the console. Its file list must be the **195 files** (1.3.0) of `Scripts\SandboxRoom`

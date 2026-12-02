@@ -5,3 +5,4 @@
 - NEW: The Island, through a door in the arena lobby: an outdoor arena on a sunny island in an endless sea, with all the spawn terminals in a building (enemies freeze while you are inside), a roof to fight from and a Weather terminal.
 - NEW: empty Modded enemies and Modded weather slots for mod authors (fill them in FO4Edit).
 - NEW: the holotape can be crafted for free at a chemistry station.
+- CHANGE: no longer a light plugin (ESL): it now uses a load order slot (the island's landscape needs it). Updating from 1.2 or earlier: Teleport Out and save before you update. Sandbox Room starts over in that save (it is no longer a light plugin), and a save made inside the room loads somewhere else.

@@ -9,14 +9,21 @@ New
   they stand, and again to wake them. It reads FREEZE or UNFREEZE.
 - **Enemies out of the arena are not enemies**: once you walk out, the frozen spawns no longer count as hostile, so
   crafting stations, waiting and sleeping work. You can still shoot them, without any crime.
-- **The Island**: a door in the arena lobby leads outdoors, to a round island in an endless sea, always on a sunny
-  afternoon. An Institute-style building holds every spawn terminal and the door back; enemies land out on the
-  island and freeze whenever you step inside. Stairs lead up to the roof. A floating freeze button, empty shacks,
-  barricades, trees and rocks for cover.
+- **The Island**: a door in the arena lobby leads outdoors, to a flat island with sandy beaches in an endless sea,
+  always on a sunny afternoon. An Institute-style building holds every spawn terminal, its own Lighting terminal and
+  the door back; enemies land out on the island and freeze whenever you step inside. Stairs lead up to the roof. A
+  freeze button on a tower by the southern beach, empty shacks, barricades, trees and rocks for cover.
 - **Weather terminal** (island): the game's weathers, and empty slots for modded ones.
 - **Modded enemies terminal** (lobby and island): empty slots for mod authors. Add enemies to the form list
   `SBR_ModdedEnemies` (weathers: `SBR_ModdedWeathers`) in FO4Edit to test them here.
 - The holotape can be made, for free, at a chemistry station (in case it never arrived).
+
+Changes
+- **No longer a light plugin (ESL)**: Sandbox Room.esp now uses a load order slot. The game doesn't load the
+  landscape of a light plugin, and the island needs its own. **Updating from 1.2 or earlier: Teleport Out and save
+  before you update.** The game cannot carry the light plugin's objects over, so Sandbox Room starts over in that
+  save (the holotape is given again, the Teleport Out spot is forgotten), and a save made inside the room loads
+  somewhere else.
 
 ## 1.2.0
 

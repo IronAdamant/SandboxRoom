@@ -8,6 +8,7 @@
     master   | NAME                          add a master to the current plugin
     header   | PATH | VALUE                  set a field of the current plugin's file header (CNAM author,
                                              SNAM description)
+    esl      | 0 or 1                        clear or set the current plugin's light (ESL) flag
     copy     | SOURCE | NEW_EDID             copy a record (any loaded plugin) into the current plugin as new
     new      | SIG | NEW_EDID                create an empty record
     set      | EDID | PATH | VALUE           set a field by xEdit path, adding missing parts on the way
@@ -719,6 +720,14 @@ begin
   SetEditValue(e, StringReplace(v, '\n', #13#10, [rfReplaceAll]));
 end;
 
+// The plugin's light (ESL) flag: 1 sets it, 0 clears it. Sandbox Room is a full plugin since 1.3, because the game
+// does not load landscape (the island's ground) from a light plugin.
+procedure OpEsl(v: string);
+begin
+  SetIsESL(cur, v = '1');
+  log.Add('ESL flag ' + v);
+end;
+
 procedure OpUnref(edid, cellId: string);
 var
   cell, r: IInterface;
@@ -1129,6 +1138,7 @@ begin
     if op = 'file' then OpFile(Field(line, 1))
     else if op = 'master' then AddMasterIfMissing(cur, Field(line, 1))
     else if op = 'header' then OpHeader(Field(line, 1), Field(line, 2))
+    else if op = 'esl' then OpEsl(Field(line, 1))
     else if op = 'copy' then OpCopy(Field(line, 1), Field(line, 2))
     else if op = 'new' then OpNew(Field(line, 1), Field(line, 2))
     else if op = 'set' then OpSet(Field(line, 1), Field(line, 2), Field(line, 3))
@@ -1159,7 +1169,8 @@ begin
   end;
   for i := 0 to FileCount - 1 do
     if Pos('Sandbox Room', GetFileName(FileByIndex(i))) = 1 then begin
-      FixOutOfRangeIDs(FileByIndex(i));
+      if GetIsESL(FileByIndex(i)) then
+        FixOutOfRangeIDs(FileByIndex(i));
       FixNextObjectID(FileByIndex(i));
     end;
   log.Insert(0, Format('%d operations, %d errors', [nOk, nErr]));

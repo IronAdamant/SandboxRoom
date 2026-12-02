@@ -14,4 +14,4 @@ Shortly after you get the Pip-Boy, the (Sandbox Room) Holotape is added. Telepor
 
 Save first if you want to play fair.
 
-No vanilla records edited. Light plugin.
+No vanilla records edited. Uses a load order slot.

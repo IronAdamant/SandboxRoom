@@ -3,7 +3,8 @@
     python tools/build/build.py --ack "D:/Coding Projects/AgentCreationKit"
 
 Steps: regenerate work/spec.txt and the sign assets (installed into Data), run tools/xedit/build.pas through AgentCreationKit's unattended xEdit runner
-(loading the add-ons that already exist so they are updated, not recreated), copy the plugins to data/.
+(loading the add-ons that already exist so they are updated, not recreated), paint the island's landscape layers
+(land_layers.py), copy the plugins to data/.
 Safe to re-run: see build.pas. Requires work/scan/*.tsv from tools/xedit/scan.pas.
 """
 from __future__ import annotations
@@ -48,6 +49,9 @@ def main():
     for line in result:
         if line.startswith('ERROR'):
             print(' ', line)
+    if make_spec.ISLAND:
+        import land_layers
+        land_layers.apply(data / make_spec.MAIN)  # the beach's sand and the sea floor over the island's grass
     check_masters(data)
     check_errors(a.ack)
     for name in [make_spec.MAIN] + addons:

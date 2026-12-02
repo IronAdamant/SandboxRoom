@@ -32,9 +32,10 @@ WHAT'S INSIDE
   it then reads UNFREEZE.
   Out of the arena they are not enemies (new in 1.3): crafting, waiting and sleeping work in the lobby and the
   hall. You can still shoot them, with no crime.
-- The Island (new in 1.3, through the door under THE ISLAND sign in the arena lobby): an outdoor arena on a round
-  island in an endless sea, always a sunny afternoon. The building holds the spawn terminals, a Weather terminal
-  and the door back; enemies freeze while you are inside it. Stairs lead to the roof. Leaving the island puts the
+- The Island (new in 1.3, through the door under THE ISLAND sign in the arena lobby): an outdoor arena on a flat
+  island with sandy beaches in an endless sea, always a sunny afternoon. The building holds the spawn terminals, a
+  Weather terminal, its own Lighting terminal and the door back; enemies freeze while you are inside it. Stairs lead
+  to the roof. The island's freeze button stands on a tower by the southern beach. Leaving the island puts the
   weather and the clock back.
 - For mod authors (new in 1.3): the Modded enemies terminal (lobby and island) spawns what you add to the form list
   SBR_ModdedEnemies, and the Weather terminal's modded slots use SBR_ModdedWeathers. Add to them in FO4Edit from
@@ -73,13 +74,17 @@ Fallout 4\Data and enable the plugin.
 
 REQUIREMENTS
 Fallout 4, next-gen or old-gen, with all the DLC: Automatron, Far Harbor, Nuka-World, Contraptions Workshop
-and Vault-Tec Workshop (Game of the Year / Anniversary editions include them). No F4SE. Light plugin (ESL).
+and Vault-Tec Workshop (Game of the Year / Anniversary editions include them). No F4SE. A regular plugin
+(since 1.3 no longer ESL-flagged: the island's landscape needs it).
 
 VERSION HISTORY
 1.3.0  New: weapon choice for armed enemies (Mixed, Ranged only, Melee only); counts 1, 2, 5 or 10.
        New: arena freeze button. Spawns are not hostile outside the arena (crafting works; no crime).
        New: The Island (outdoor arena, weather terminal). Modded enemies and weather slots.
        The holotape can be crafted for free at a chemistry station.
+       No longer a light plugin (ESL): it now uses a load order slot, as the island's landscape needs.
+       Updating from 1.2 or earlier: Teleport Out and save first. Sandbox Room starts over in that save, and a
+       save made inside the room loads somewhere else.
 1.2.0  New: Lighting terminal (room lights 20, 40, 60, 80 or 100%; 60% by default, 100% is the old lighting).
        No more fog in the room: the far end of the hall and of the arena are now clear.
 1.1.0  New: Perks & Stats room (S.P.E.C.I.A.L., perks, perk points, level, faction relations; the faction menus

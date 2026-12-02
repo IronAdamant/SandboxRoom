@@ -47,9 +47,9 @@ Through the door under the ARENA sign.
 
 THE ISLAND (new in 1.3)
 Through the door under THE ISLAND sign in the arena lobby.
-- An outdoor arena: a round, flat island in an endless sea, always a sunny afternoon.
+- An outdoor arena: a flat island with sandy beaches in an endless sea, always a sunny afternoon.
 - An Institute-style building with the spawn terminals, a Weather terminal and the door back. Enemies freeze while you are inside it. Stairs lead to the roof.
-- Shacks, barricades, trees and rocks for cover, and a floating freeze button.
+- Shacks, barricades, trees and rocks for cover, and a freeze button on a tower by the southern beach.
 - Weather terminal: Commonwealth, Far Harbor and Nuka-World weathers, plus ten modded slots (SBR_ModdedWeathers). Leaving puts the weather and clock back.
 
 PERKS & STATS (new in 1.1)
@@ -77,7 +77,7 @@ Everything in the room is free. Whether you keep it is up to you: save before yo
 REQUIREMENTS
 - Fallout 4 with all the DLC: Automatron, Far Harbor, Nuka-World, Contraptions Workshop and Vault-Tec Workshop. (The Game of the Year and Anniversary editions include them all. Wasteland Workshop is not needed.)
 - No F4SE needed.
-- A light plugin: it doesn't use up a load order slot.
+- Since 1.3 a regular plugin (no longer ESL-flagged): it uses one load order slot. The game doesn't load the landscape of a light plugin, and the island needs one.
 
 COMPATIBILITY
 - Everything happens in its own new interior cell and island worldspace. The mod does not edit any vanilla records, except the navmesh info map that every mod adding a navmesh has to touch.
@@ -92,6 +92,7 @@ CHANGELOG
 - New: The Island, an outdoor arena with a Weather terminal.
 - New: Modded enemies and Modded weather slots for mod authors.
 - The holotape can be crafted for free at a chemistry station.
+- No longer a light plugin (ESL): it now uses a load order slot (the island's landscape needs it). Updating from 1.2 or earlier: Teleport Out and save before you update. Sandbox Room starts over in that save (it is no longer a light plugin), and a save made inside the room loads somewhere else.
 
 1.2.0: Lighting terminal (20-100%, 60% by default); no fog in the room.
 1.1.0: Perks & Stats room, Hack and Lock Practice, arena rounds, safety net, companions teleport with you, better room lighting, hostile Brotherhood and Institute spawns fixed, cabinet clean-up.

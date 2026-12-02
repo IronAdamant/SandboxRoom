@@ -59,14 +59,18 @@ ceiling lights.
   empty, for mod authors to fill from their own plugin in FO4Edit.
 
 **The Island** (1.3; worldspace `SBRIsland`, through the load door under THE ISLAND sign in the lobby's north wall)
-- A round flat island (made in xEdit: 4x4 cells of LAND, flat at z 128 out to 4352 units, beach to the sea floor)
-  in Far Harbor's ocean water, a clear climate, under the location `SBR_IslandLocation` (child of
-  `SBR_Location`, which the holotape menus check).
+- A flat island (made in xEdit: 4x4 cells of LAND, flat at z 128 out to an irregular shore, 4300-5800 units out,
+  with a headland in the south; `make_spec.shore_radius`), sand beaches down to just under the water line, then the
+  sea floor. The beach sand and the sea floor are per-vertex alpha layers over the grass, which xEdit cannot write:
+  `tools/build/land_layers.py` paints them into the built plugin (build.py runs it). Ocean water, a clear climate, and the location
+  `SBR_IslandLocation` (child of `SBR_Location`, which the holotape menus check).
 - An Institute-style building (the room's kit) with the spawn terminals (the same ones as the lobby: their script
   sends spawns to the island's points when the player is on the island), a Weather terminal (game weathers plus
   `SBR_ModdedWeathers`) and the load door back. Stairs inside to a deck and up to the railed roof. The island's
   zone is everything outside the building (an inverted box), so spawns freeze while you are inside.
-- Cover: empty shacks, barricades, maples and rocks; a floating freeze button south of the building.
+- Cover: empty shacks, barricades, maples and rocks. The freeze button stands on a small two-storey Institute
+  tower on the southern headland (`tower_centre`). The building's lights have their own levels (60% at first)
+  and Lighting terminal, on the west wall by the door from the room.
 - `SBR_Island` quest (IslandScript): on arrival time scale 1 and 15:00 (reset every ten minutes); on leaving, the
   time scale back and any forced weather released.
 
@@ -120,7 +124,9 @@ to you (save before teleporting in, and load that save if you don't want to keep
 
 ## Plugin
 
-One ESL-flagged plugin, `Sandbox Room.esp` (no load-order slot). It requires Fallout 4 and five DLC: Automatron,
+One plugin, `Sandbox Room.esp`. Up to 1.2 it was ESL-flagged (a light plugin, no load-order slot); since 1.3 it is
+a regular plugin (`esl | 0` in the spec), because the game does not load the landscape of a light plugin: with the
+flag, the island's ground was missing in game (the player fell into the sea), while the Creation Kit showed it. It requires Fallout 4 and five DLC: Automatron,
 Far Harbor, Nuka-World, Contraptions Workshop and Vault-Tec Workshop (not Wasteland Workshop). Until 1.0 each DLC
 had its own add-on plugin; the DLC content is now part of the main plugin (`make_spec.DLC_MASTERS`).
 
@@ -185,14 +191,14 @@ building's doorway (`SBR_NAVCUT=1` adds it) so its enemies stay outside:
    its own (it crashed doing several in one): launch, load the plugin as the active file, then from the
    AgentCreationKit folder `PYTHONPATH=. python tools/build/ck_island.py navmesh X Y` (opens the cell, Recast,
    Finalize), `python -m ack ck save`, close. Do not build between cells.
-3. `python tools/build/renumber.py "<Data>/Sandbox Room.esp"`: the Creation Kit numbers new navmeshes past the
-   light plugin's 0xFFF. Renumber them with this script, not with the build: island navmeshes renumbered
-   through xEdit crashed the Creation Kit on load.
-4. `python tools/build/build.py ...` (removes the wall).
+3. `python tools/build/build.py ...` (removes the wall).
 
-After any Creation Kit save, re-run `build.py`: it also resets the header's next object ID, so new forms stay
-inside the ESL range. New forms get free IDs from 0x800 to 0xFFF, then from 0x001 (the plugin's header version,
-1.0, allows 0x001-0x7FF; 0x800-0xFFF has been nearly full since 1.1).
+`tools/build/renumber.py` is for a light plugin only (1.3 test builds were): the Creation Kit numbers new
+navmeshes past 0xFFF, and island navmeshes renumbered through xEdit (build.pas FixOutOfRangeIDs, which now runs
+for ESL-flagged plugins only) crashed the Creation Kit on load; the script renumbers them byte for byte.
+
+After any Creation Kit save, re-run `build.py`: it also resets the header's next object ID past the highest ID in
+use. (While the plugin was light, new forms took free IDs from 0x800 to 0xFFF, then from 0x001.)
 
 **Regenerate the navmesh whenever the plugin's masters change.** Adding the DLC masters in 1.0 left the navmesh
 index out of step with the navmesh (the Creation Kit warns "Did not find matching NavMeshInfo" when the cell is
