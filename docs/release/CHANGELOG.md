@@ -10,10 +10,11 @@ New
 - **Enemies out of the arena are not enemies**: once you walk out, the frozen spawns no longer count as hostile, so
   crafting stations, waiting and sleeping work. You can still shoot them, without any crime.
 - **The Island**: a door in the arena lobby leads outdoors, to an island of low hills and sandy beaches in an
-  endless sea, always on a sunny afternoon. A glass building holds every spawn terminal and the door back; enemies
-  land out on the island and freeze whenever you step inside. Stairs lead up to its glass roof. A freeze button on
-  a tower south of the building, empty shacks, barricades, trees and rocks for cover. With the safety net on,
-  going down on the island brings you back to its building.
+  endless sea, on a sunny afternoon unless you change it. A glass building holds every spawn terminal, crafting
+  stations (weapons, armour, chemistry and a power armour rig) and the door back; its front door slides open as you
+  come near. Enemies land out on the island and freeze whenever you step inside. Stairs lead up to its glass roof. A
+  freeze button on a tower south of the building, empty shacks, barricades, trees and rocks for cover. With the
+  safety net on, going down on the island brings you back to its building.
 - **Weather terminal** (island): the game's weathers, and empty slots for modded ones.
 - **Time terminal** (island, by the door from the room): set the island's time of day, any hour; it stays
   there until you change it. 15:00 by default.
@@ -27,6 +28,10 @@ Changes
   before you update.** The game cannot carry the light plugin's objects over, so Sandbox Room starts over in that
   save (the holotape is given again, the Teleport Out spot is forgotten), and a save made inside the room loads
   somewhere else.
+
+Fixes
+- Arena: enemies of the same kind no longer turn on each other when one hits another by accident (a claw swipe or a
+  stray shot meant for you): spawns now ignore hits from their own side.
 
 ## 1.2.0
 

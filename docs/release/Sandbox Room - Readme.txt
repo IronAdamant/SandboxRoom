@@ -33,8 +33,9 @@ WHAT'S INSIDE
   Out of the arena they are not enemies (new in 1.3): crafting, waiting and sleeping work in the lobby and the
   hall. You can still shoot them, with no crime.
 - The Island (new in 1.3, through the door under THE ISLAND sign in the arena lobby): an outdoor arena on an
-  island of low hills and sandy beaches in an endless sea, always a sunny afternoon. The glass building holds the
-  spawn terminals, Weather and Time terminals and the door back; enemies freeze while you are inside it. Stairs lead to the
+  island of low hills and sandy beaches in an endless sea, a sunny afternoon by default. The glass building holds
+  the spawn terminals, Weather and Time terminals, crafting stations (weapons, armour, chemistry, a power armour
+  rig) and the door back; enemies freeze while you are inside it. Stairs lead to the
   roof. The island's freeze button stands on a tower south of the building. Leaving the island puts the weather
   and the clock back.
 - For mod authors (new in 1.3): the Modded enemies terminal (lobby and island) spawns what you add to the form list
@@ -80,7 +81,9 @@ and Vault-Tec Workshop (Game of the Year / Anniversary editions include them). N
 VERSION HISTORY
 1.3.0  New: weapon choice for armed enemies (Mixed, Ranged only, Melee only); counts 1, 2, 5 or 10.
        New: arena freeze button. Spawns are not hostile outside the arena (crafting works; no crime).
-       New: The Island (outdoor arena, weather terminal). Modded enemies and weather slots.
+       New: The Island (outdoor arena; weather and time terminals, crafting stations). Modded enemies and
+       weather slots.
+       Fix: enemies of the same kind no longer fight each other after hitting each other by accident.
        The holotape can be crafted for free at a chemistry station.
        No longer a light plugin (ESL): it now uses a load order slot, as the island's landscape needs.
        Updating from 1.2 or earlier: Teleport Out and save first. Sandbox Room starts over in that save, and a

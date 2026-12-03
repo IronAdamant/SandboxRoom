@@ -47,8 +47,8 @@ Through the door under the ARENA sign.
 
 THE ISLAND (new in 1.3)
 Through the door under THE ISLAND sign in the arena lobby.
-- An outdoor arena: an island of low hills and sandy beaches in an endless sea, always a sunny afternoon.
-- A glass building with the spawn terminals, Weather and Time (any hour) terminals and the door back. Enemies freeze while you are inside it. Stairs lead to the roof.
+- An outdoor arena: an island of low hills and sandy beaches in an endless sea, sunny by default.
+- A glass building with the spawn terminals, Weather and Time terminals, crafting stations and the door back. Enemies freeze while you are inside it. Stairs lead to the roof.
 - Shacks, barricades, trees and rocks for cover, and a freeze button on a tower south of the building.
 - Weather terminal: Commonwealth, Far Harbor and Nuka-World weathers, plus ten modded slots (SBR_ModdedWeathers). Leaving puts the weather and clock back.
 
@@ -90,9 +90,10 @@ CHANGELOG
 - New: freeze button in the arena.
 - New: spawns are not hostile outside the arena: crafting, waiting and sleeping work. No crime for killing them.
 - New: The Island, an outdoor arena.
+- Fix: same-kind enemies no longer fight each other after friendly fire.
 - New: Modded enemies and Modded weather slots for mod authors.
 - The holotape can be crafted for free at a chemistry station.
-- No longer a light plugin (ESL): it now uses a load order slot (the island's landscape needs it). Updating from 1.2 or earlier: Teleport Out and save before you update. Sandbox Room starts over in that save (it is no longer a light plugin), and a save made inside the room loads somewhere else.
+- No longer a light plugin (ESL): it now uses a load order slot. Updating from 1.2 or earlier: Teleport Out and save before you update. Sandbox Room starts over in that save, and a save made inside the room loads somewhere else.
 
 1.2.0: Lighting terminal (20-100%, 60% by default); no fog in the room.
 1.1.0: Perks & Stats room, Hack and Lock Practice, arena rounds, safety net, companions teleport with you, better room lighting, hostile Brotherhood and Institute spawns fixed, cabinet clean-up.

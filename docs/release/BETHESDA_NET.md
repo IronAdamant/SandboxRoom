@@ -40,14 +40,15 @@ Vault-Tec Workshop). One creation carries both platforms.
    Include Archives ticked.
    **Xbox: always Generate.** Never upload `_xbox` archives made with Archive2: its XBoxDDS format keeps the
    textures in the PC layout, which the console cannot use (1.0.0 shipped those; Xbox players reported pink signs).
-   Generate tiles them for the console. Its file list must be the **195 files** (1.3.0) of `Scripts\SandboxRoom`
-   (22), `Meshes\SandboxRoom` (57), `Materials\SandboxRoom` (57) and `Textures\SandboxRoom` (59), and nothing from
+   Generate tiles them for the console. Its file list must be the **211 files** (1.3.0) of `Scripts\SandboxRoom`
+   (24), `Meshes\SandboxRoom` (68), `Materials\SandboxRoom` (59) and `Textures\SandboxRoom` (60), and nothing from
    vanilla (it adds `Form.pex`, `ObjectReference.pex`, `ScriptObject.pex`: remove them). Or import
    `dist/Sandbox Room X.Y.Z Xbox.achlist`, which is exactly that list.
 5. Before uploading, check the generated archives: `python tools/build/check_xbox.py` (looks in the game's
    `Data`; `--dir` for another folder). It lists missing or extra files and any texture still in the PC layout;
    upload only when it prints "Xbox archives OK".
-6. On the website: version 1.3.0 (1.2.0 had 174 files; 1.3.0 adds three scripts - freeze button, island, weather
-   terminal - and six signs); requirements = the five DLC; tagline from `bethesda_net_tagline_180.txt`;
-   version notes from `bethesda_net_version_notes.txt`; platforms PC and Xbox.
+6. On the website: version 1.3.0 (1.2.0 had 174 files; 1.3.0 adds five scripts - freeze button, island, weather
+   and time terminals, the island's sliding door - and the island's signs, glass, doorways and doors); requirements
+   = the five DLC; tagline from `bethesda_net_tagline_180.txt`; version notes from `bethesda_net_version_notes.txt`;
+   platforms PC and Xbox.
 7. Afterwards, delete the `_xbox` archives from `Data` (the PC game does not need them).
