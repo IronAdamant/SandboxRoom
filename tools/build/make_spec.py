@@ -22,6 +22,7 @@ in work/signs.json.
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import os
 from dataclasses import dataclass, field
@@ -84,6 +85,9 @@ DOOR_SILL_LIFT = 1                         # doorway wall pieces sit this far up
 # Creation Kit, save, then build normally (the walls go; the navmesh stays cut, the arena an island).
 NAVCUT = os.environ.get('SBR_NAVCUT') == '1'
 DROP_NAVM = os.environ.get('SBR_DROPNAVM', '')
+# SBR_NAVSKIP=PREFIX,PREFIX: leave out the references whose editor IDs start with these (finding what crashes the
+# Creation Kit's Recast in a cell; a normal build puts them back)
+NAV_SKIP = tuple(p for p in os.environ.get('SBR_NAVSKIP', '').split(',') if p)
 
 # The wing: lobby (terminals), then the AI arena through a door on each side of them.
 LX0, LX1, LY0, LY1 = -256, 1536, -1536, -1024
@@ -564,7 +568,7 @@ HOLOTAPE_WELCOME = (
     'TELEPORT IN: saves where you are and takes you to the Sandbox Room.\n'
     'TELEPORT OUT: takes you back to exactly where you were, with everything you are carrying.\n'
     'SAFETY NET (off unless you turn it on): you cannot die, anywhere. Going down brings you to the Sandbox Room, '
-    'healed; Teleport Out then goes back to where you fell.\n'
+    'healed (on the island: to its building); Teleport Out then goes back to where you fell.\n'
     'Everything in the room is free and never runs out. Playing fair is up to you: save before you teleport in, '
     'and load that save if you do not want to keep what you took.')
 
@@ -585,9 +589,12 @@ class Spec:
     def comment(self, text):
         self.lines += ['', '# ' + text]
 
-    def ref(self, edid, base, x, y, z=0, rz=0, persistent=False, opts=''):
+    def ref(self, edid, base, x, y, z=0, rz=0, persistent=False, opts='', rx=0, ry=0):
+        if NAV_SKIP and edid.startswith(NAV_SKIP):
+            return
         opts = ' '.join(filter(None, ['persistent' if persistent else '', opts]))
-        self.op('ref', edid, self.where(x, y, persistent), base, f'{x} {y} {z + self.z0}', f'0 0 {rz}', opts or '-')
+        self.op('ref', edid, self.where(x, y, persistent), base, f'{x} {y} {z + self.z0}', f'{rx} {ry} {rz}',
+                opts or '-')
 
     def where(self, x, y, persistent):
         """The cell a reference goes in: the room's, or on the island the exterior cell under it (a persistent one:
@@ -770,14 +777,17 @@ def room_light(s: Spec, edid: str, x: int, y: int, z: int, radius: int, markers:
 EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}  # turns a deck edge piece (made for the cell's south edge)
 
 
-def deck(s: Spec, prefix: str, cells: list, z: int, rails: list):
+def deck(s: Spec, prefix: str, cells: list, z: int, rails: list, glass: bool = False):
     """A gallery deck: slabs on 256 cells (centre points) with their top at z, and an edge trim and handrail
-    on each (cell, side) in rails."""
+    on each (cell, side) in rails; glass: the island building's glass railings (1.3) instead of the kit's."""
     for k, (x, y) in enumerate(cells):
         s.ref(f'{prefix}_{k}', FLOOR_BASE, x, y, z, opts=SWAP)
     for k, ((x, y), side) in enumerate(rails):
         s.ref(f'{prefix}Edge_{k}', '@HitFloorEdgeStraight01', x, y, z, rz=EDGE_RZ[side], opts=SWAP)
-        s.ref(f'{prefix}Rail_{k}', '@HitFloorRailStraight01', x, y, z, rz=EDGE_RZ[side], opts=SWAP)
+        if not glass:
+            s.ref(f'{prefix}Rail_{k}', '@HitFloorRailStraight01', x, y, z, rz=EDGE_RZ[side], opts=SWAP)
+    if glass:
+        glass_rails(s, prefix + 'Rail', rails, z)
 
 
 def stairs(s: Spec, edid: str, top_x: int, top_y: int, z: int, climbs: str):
@@ -1608,12 +1618,13 @@ def dlc_content(s: Spec, d: Dlc, chests: dict):
 
 
 # ---- The island (1.3) ------------------------------------------------------------------------------------------
-# An outdoor space through a door in the lobby's north wall: a worldspace of its own, a round flat island in a sea that
-# goes on to the horizon, always a sunny afternoon (IslandScript). An Institute-style building near its north shore
-# holds the spawn terminals (the lobby's, placed again), a Weather terminal and the door back; the building's ground
-# floor is out of the island's fighting zone (the enemies freeze when the player walks in), its roof (stairs from a
-# deck inside) is in it. The rest of the island is open ground with empty buildings, barricades, trees and rocks for
-# cover, and a floating freeze button. Coordinates: the island's centre is 0, 0; the ground is at ISLAND_Z.
+# An outdoor space through a door in the lobby's north wall: a worldspace of its own, a round island with low hills
+# in a sea that goes on to the horizon, always a sunny afternoon (IslandScript). A glass building near its north
+# shore holds the spawn terminals (the lobby's, placed again), a Weather terminal and the door back; the building's
+# ground floor is out of the island's fighting zone (the enemies freeze when the player walks in), its roof (stairs
+# from a deck inside) is in it. The rest of the island is open ground with empty buildings, barricades, trees and
+# rocks for cover, and the freeze button on a tower. Coordinates: the island's centre is 0, 0; the ground is at
+# ISLAND_Z, the hills rise from it.
 CELL_SIZE = 4096
 ISLAND_WORLD = 'SBRIsland'                  # no underscores: the Creation Kit drops them from worldspace and cell IDs
 ISLAND_PERSISTENT = 'SBRIslandPersistent'
@@ -1641,10 +1652,34 @@ LOBBY_ISLAND_DOOR_X = 1152                  # the room's side: in the lobby's no
 ISLAND_TERMINAL_Y = BY1 - 106
 ISLAND_TERMINAL_X0, ISLAND_TERMINAL_PITCH = -1000, 200
 ISLAND_ZONE_TOP = 500                       # the building's ground floor and deck are out of the zone, its roof in it
-# the freeze button: on top of a small Institute-style tower on the southern headland, right at the beach
+# the freeze button: on top of a small Institute-style tower south of the building (round 2 had it on the southern
+# headland, right at the beach; round 3: "bring it closer by 1/3", so a third of the way in towards the centre)
 TOWER_HALF = 384                            # the tower and its walls' cells: x and y -384..384 around its centre
-ISLAND_LIGHT_MARKERS, ISLAND_LIGHT_GLOBAL = 'SBR_IslLightLevel', 'SBR_IslLightLevel'  # the building's own levels
-ISLAND_LIGHTING_Y = ISLAND_DOOR_Y + 300     # its Lighting terminal: on the west wall, by the door from the room
+TOWER_PULL = 1 / 3
+# The building is glass (round 3: "transparent walls and roof"; it has no lights of its own, the sun comes in):
+# panes made by island_meshes.py (name: OBND of the model, unrotated), between metal columns, and glass railings
+# with a metal post at each end and at the corners.
+GLASS = {'GlassWall': (-1, -128, 0, 1, 128, 256), 'GlassRoof': (-1, -128, -128, 1, 128, 128),
+         'GlassRail': (-1, -122, 10, 1, 122, 94)}
+GLASS_TOP = ROOF_Z - 2                      # the roof panes, just under where the roof slabs' tops were
+# the metal: one Institute post (30 square, z -16..240), two high between panes, at twice its size at the
+# building's corners, at under half its size for the railings (the high-tech columns tried first were rusty)
+POST = '@InsBioChamberIncompletePost01'
+RAIL_POST_SCALE, RAIL_POST_Z = 0.45, 7
+RAIL_OUT = 144                              # the rail line: the middle of the deck edge trim, past the cell's edge
+# Hills (round 3: "vary the terrain so it's not completely flat, just enough to test"): gentle swells over the flat
+# top, only ever up (the sea is at 0), (amplitude, wavelength x, wavelength y, phase x, phase y); flat around the
+# building, the tower and the stand-in shacks, and towards the beach.
+HILL_WAVES = [(55, 2900, 3300, 0.4, 1.9), (35, 1700, 2100, 2.2, 0.7), (20, 1000, 1200, 4.1, 3.3)]
+HILL_SHORE = (1200, 350)                    # full height up to this far inside the shore radius, none from here
+ISLAND_ENTRY = (BX0 + 160, ISLAND_DOOR_Y)   # the safety net's arrival point on the island: inside, by the door
+# The Time terminal (round 3, in the Lighting terminal's place: west wall, by the door from the room): any hour,
+# grouped in four menus; IslandScript keeps the clock at it
+ISLAND_HOUR, ISLAND_HOUR_DEFAULT = 'SBR_IslandHour', 15
+TIME_TERMINAL = (BX0 + 106, ISLAND_DOOR_Y + 300, 'E')
+TIME_GROUPS = [('Night', range(0, 6)), ('Morning', range(6, 12)), ('Afternoon', range(12, 18)),
+               ('Evening', range(18, 24))]
+TIME_DEFAULT_ITEM = 100                     # TimeTerminalScript: item N is hour N - 1, this one the default
 ISLAND_SPAWNS = [(-2600, 1200), (2600, 1200), (-3400, -200), (0, 300), (3400, -200), (-1800, -1400), (1800, -1400),
                  (-3000, -2400), (0, -2200), (3000, -2400), (-1200, -3600), (1200, -3600)]
 # (base, x, y, z, rotation): stand-in buildings (empty), barricades, trees and rocks, away from the spawn points
@@ -1660,8 +1695,9 @@ ISLAND_PROPS = [
     ('TreeMapleInstitute01Green', -3300, 2700, 0, 0), ('TreeMapleInstitute02Green', 3300, 2700, 0, 0),
     ('TreeMapleInstitute01Green', -4000, -1000, 0, 120), ('TreeMapleInstitute02Green', 4000, -900, 0, 60),
     ('TreeMapleInstitute01Green', -2000, -3700, 0, 200), ('TreeMapleInstitute02Green', 2100, -3700, 0, 10),
-    ('TreeMapleInstitute01Green', 0, -4100, 0, 90),
-    ('RockBlastedForestBoulder01', -1500, 2000, 10, 15), ('RockBlastedForestBoulder02', 1600, 1900, 10, 70),
+    # None: taken out, its place in the list kept (the props' editor IDs are their positions in it). The boulder at
+    # 1600, 1900 crashed Recast on cell 0,0 every time once the hills had lifted it (round 3)
+    ('RockBlastedForestBoulder01', -1500, 2000, 10, 15), None,
     ('RockBlastedForestBoulder03', -600, -1500, 10, 160), ('RockBlastedForestBoulder01', 3900, 500, 10, 220),
     ('RockBlastedForestBoulder02', -3900, 400, 10, 300), ('QryMoundRocksMed01dirtyALL', 2400, -3000, 0, 30),
     ('QryMoundRocksMed03dirtyALL', -2500, -3000, 0, 120), ('QryMoundRocksLow01dirtyALL', 600, -1100, 0, 0),
@@ -1717,13 +1753,47 @@ def eased(points: list, r: float) -> float:
 
 
 def island_height(x: float, y: float) -> float:
-    """The ground's height at a point: flat inside the shore radius, a sand beach down to just under the water
-    line, then the sea floor falling away to the worldspace's default land height."""
+    """The ground's height at a point: ISLAND_Z inside the shore radius, with hills; a sand beach down to just
+    under the water line, then the sea floor falling away to the worldspace's default land height."""
     import math
     r, a = math.hypot(x, y), math.atan2(y, x)
     f, w = shore_radius(a), beach_width(a)
     return eased([(0, ISLAND_Z), (f, ISLAND_Z), (f + w, -64), (f + w + 1300, -1100), (f + w + 2600, -2048),
-                  (1e9, -2048)], r)
+                  (1e9, -2048)], r) + hills(x, y) * hill_mask(x, y, r, f)
+
+
+def hills(x: float, y: float) -> float:
+    """0 up to the sum of the amplitudes."""
+    import math
+    t = sum(amp * math.sin(2 * math.pi * x / lx + px) * math.cos(2 * math.pi * y / ly + py)
+            for amp, lx, ly, px, py in HILL_WAVES)
+    return t + sum(w[0] for w in HILL_WAVES)
+
+
+@functools.cache
+def flat_pads() -> list:
+    """Where the ground stays flat: (x0, x1, y0, y1, margin, ramp): flat to margin past the box, the hills back
+    to full height ramp further out."""
+    tx, ty = tower_centre()
+    pads = [(BX0, BX1, BY0, BY1, 300, 700),
+            (tx - TOWER_HALF, tx + TOWER_HALF, ty - TOWER_HALF, ty + TOWER_HALF, 200, 600)]
+    pads += [(x, x, y, y, 450, 450) for base, x, y, _, _ in filter(None, ISLAND_PROPS) if base.startswith('Shack')]
+    return pads
+
+
+def hill_mask(x: float, y: float, r: float, f: float) -> float:
+    m = eased([(0, 1.0), (f - HILL_SHORE[0], 1.0), (f - HILL_SHORE[1], 0.0), (1e9, 0.0)], r)
+    for x0, x1, y0, y1, margin, ramp in flat_pads():
+        d = (max(x0 - x, 0, x - x1) ** 2 + max(y0 - y, 0, y - y1) ** 2) ** 0.5  # from the box
+        m *= eased([(0, 0.0), (margin, 0.0), (margin + ramp, 1.0), (1e9, 1.0)], d)
+    return m
+
+
+def ground_z(x: float, y: float, reach: float = 0) -> float:
+    """How far over ISLAND_Z to place something standing at x, y: the lowest ground within reach of it (so that
+    a long piece on a slope does not hang over the low end)."""
+    pts = [(x + dx * reach, y + dy * reach) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    return round(min(island_height(px, py) for px, py in pts) - ISLAND_Z)
 
 
 def sand_opacity(x: float, y: float) -> float:
@@ -1739,10 +1809,11 @@ def seabed_opacity(h: float) -> float:
 
 
 def tower_centre() -> tuple[int, int]:
-    """The freeze button's tower: on the headland, its seaward side at the start of the beach."""
+    """The freeze button's tower: TOWER_PULL of the way in from where round 2 had it (on the headland, its seaward
+    side at the start of the beach) towards the island's centre."""
     import math
     a = math.radians(HEADLAND[0])
-    r = round(shore_radius(a) - TOWER_HALF - 100)
+    r = round((shore_radius(a) - TOWER_HALF - 100) * (1 - TOWER_PULL))
     return round(r * math.cos(a)), round(r * math.sin(a))
 
 
@@ -1829,11 +1900,70 @@ def outer_ring(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int, doors: 
             s.ref(f'{prefix}Out{name}_{tier}', f'@HitLgRm{tier}CorOut01', x, y, rz=rz, opts=SWAP)
 
 
+def glass_statics(s: Spec):
+    """The statics of the glass models island_meshes.py makes."""
+    for name, bounds in GLASS.items():
+        edid = 'SBR_' + name
+        s.op('new', 'STAT', edid)
+        s.op('set', edid, r'Model\MODL', f'SandboxRoom\\Island\\{name}.nif')
+        for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), bounds):
+            s.op('set', edid, f'OBND\\{axis}', v)
+
+
+def glass_walls(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
+    """Two storeys of glass on the lines x0, x1, y0, y1, a metal column at every joint and at the corners. The
+    doorways keep the kit's door wall pieces on the ground storey (inside and out, as wall_ring and outer_ring
+    placed them), glass over them."""
+    doors = {('S', BUILDING_DOOR_X), ('W', ISLAND_DOOR_Y)}
+    xs, ys = range(x0 + G // 2, x1, G), range(y0 + G // 2, y1, G)
+    sides = {'S': [(x, y0, 90) for x in xs], 'N': [(x, y1, 90) for x in xs],
+             'W': [(x0, y, 0) for y in ys], 'E': [(x1, y, 0) for y in ys]}
+    for side, places in sides.items():
+        for k, (x, y, rz) in enumerate(places):
+            for tier, z in enumerate((0, G)):
+                if tier == 0 and (side, x if side in 'NS' else y) in doors:
+                    continue
+                s.ref(f'{prefix}Glass{side}{k}_{tier}', '@SBR_GlassWall', x, y, z, rz=rz)
+    s.ref(f'{prefix}DoorSIn', '@HitLgRmMid02WallExLg01', BUILDING_DOOR_X, y0 + G // 2, DOOR_SILL_LIFT, rz=270,
+          opts=SWAP)
+    s.ref(f'{prefix}DoorSOut', '@HitLgRmMid02WallExLg01', BUILDING_DOOR_X, y0 - G // 2, DOOR_SILL_LIFT, rz=90,
+          opts=SWAP)
+    s.ref(f'{prefix}DoorWIn', '@HitLgRmMid02WallExLg01', x0 + G // 2, ISLAND_DOOR_Y, DOOR_SILL_LIFT, rz=0, opts=SWAP)
+    s.ref(f'{prefix}DoorWOut', '@HitLgRmMid02Wall01', x0 - G // 2, ISLAND_DOOR_Y, rz=180, opts=SWAP)
+    joints = [(x, y) for x in range(x0 + G, x1, G) for y in (y0, y1)] + \
+             [(x, y) for y in range(y0 + G, y1, G) for x in (x0, x1)]
+    for k, (x, y) in enumerate(joints):
+        for tier, z in enumerate((16, 16 + G)):
+            s.ref(f'{prefix}Column{k}_{tier}', POST, x, y, z)
+    for k, (x, y) in enumerate([(x0, y0), (x1, y0), (x0, y1), (x1, y1)]):
+        s.ref(f'{prefix}Corner{k}', POST, x, y, 32, opts='scale=2')
+
+
+def glass_rails(s: Spec, prefix: str, rails: list, z: int):
+    """Glass railings on deck edges ((cell, side) as deck() takes them): a pane on the line of the deck's edge trim,
+    a metal post at each end of it, and one where two railings meet at a corner."""
+    posts, sides_of = {}, {}
+    for k, ((x, y), side) in enumerate(rails):
+        dx, dy = INWARD[side]
+        cx, cy = x + dx * RAIL_OUT, y + dy * RAIL_OUT
+        s.ref(f'{prefix}Glass_{k}', '@SBR_GlassRail', cx, cy, z, rz=90 if side in 'NS' else 0)
+        ax, ay = abs(dy), abs(dx)  # along the railing
+        for t in (-1, 1):
+            posts[(cx + t * ax * G // 2, cy + t * ay * G // 2)] = None
+        sides_of.setdefault((x, y), []).append(side)
+    corners = [(x + INWARD[b][0] * RAIL_OUT, y + INWARD[a][1] * RAIL_OUT) for (x, y), sides in sides_of.items()
+               for a in sides for b in sides if a in 'NS' and b in 'EW']
+    # at a corner one post: the two railings' end posts there go
+    posts = [p for p in posts if all(abs(p[0] - c[0]) + abs(p[1] - c[1]) > 40 for c in corners)] + corners
+    for k, (x, y) in enumerate(sorted(posts)):
+        s.ref(f'{prefix}Post_{k}', POST, x, y, z + RAIL_POST_Z, opts=f'scale={RAIL_POST_SCALE}')
+
+
 def island_building(s: Spec):
-    s.comment('the island\'s building: Institute walls inside and out, a roof with railings, a deck and stairs up')
-    doors_in = {'S': [BUILDING_DOOR_X], 'W': [ISLAND_DOOR_Y]}
-    wall_ring(s, 'SBR_IslBld', BX0, BX1, BY0, BY1, doors_in, tiers=BUILDING_TIERS)
-    outer_ring(s, 'SBR_IslBld', BX0, BX1, BY0, BY1, {'S': [BUILDING_DOOR_X]}, BUILDING_TIERS)
+    s.comment('the island\'s building: glass walls and roof between metal columns, a deck and stairs up, glass '
+              'railings')
+    glass_statics(s)
+    glass_walls(s, 'SBR_IslBld', BX0, BX1, BY0, BY1)
     door(s, 'SBR_IslandBuildingDoor', BUILDING_DOOR_X, BY0, along_x=True)
     if NAVCUT:
         # a wall over the doorway while the navmesh is generated: the island's enemies cannot path into the building
@@ -1845,35 +1975,47 @@ def island_building(s: Spec):
             if not (BX0 < x + dx * G < BX1 and BY0 < y + dy * G < BY1)]
     # around the hole, except its south side, where the stairs come up
     edge += [((x, y), 'E') for x, y in roof if hx0 - G < x < hx0 and hy0 < y < hy1]
-    deck(s, 'SBR_IslRoof', roof, ROOF_Z, edge)
+    for k, (x, y) in enumerate(roof):
+        s.ref(f'SBR_IslRoofGlass_{k}', '@SBR_GlassRoof', x, y, GLASS_TOP, ry=90)
+    deck(s, 'SBR_IslRoof', [], ROOF_Z, edge, glass=True)
     landing = cells(DECK_X0, BX1, DECK_Y0, BY1)
     stair1_y = BY1 - 154
     deck(s, 'SBR_IslDeck', landing, H1,
          [((x, y), 'W') for x, y in landing if x < DECK_X0 + G and y < stair1_y - G // 2] +
-         [((x, y), 'S') for x, y in landing if y < DECK_Y0 + G])
+         [((x, y), 'S') for x, y in landing if y < DECK_Y0 + G], glass=True)
     stairs(s, 'SBR_IslStairs1', DECK_X0, stair1_y, 0, 'E')
     stairs(s, 'SBR_IslStairs2', 1126, hy0, H1, 'S')
-    # the building's own light levels (1.3.0 test: too bright), 60% at first, and its Lighting terminal
-    island_light_levels(s)
-    for k, (x, y) in enumerate([(-768, 2816), (0, 2816), (-768, 2560), (0, 2560), (512, 2560)]):
-        s.ref(f'SBR_IslLamp_{k}', '@InsLightFixture02', x, y, ROOF_Z - 36)
-        room_light(s, f'SBR_IslLight_{k}', x, y, ROOF_Z - 90, LIGHT_RADIUS, ISLAND_LIGHT_MARKERS)
-    s.ref('SBR_IslDeckLamp', '@InsLightFixture02', 1024, 3072, H1 - 32)
-    room_light(s, 'SBR_IslDeckLight', 1024, 3072, H1 - 72, 700, ISLAND_LIGHT_MARKERS)
-    lighting_terminal(s, 'SBR_IslLightingTerminal', 'Sandbox Room Island: Lighting',
-                      'SANDBOX ROOM ISLAND\nLIGHTING\nSets how bright the lights are in this building. '
-                      f'{LIGHT_DEFAULT}% is the default.', ISLAND_LIGHT_MARKERS, ISLAND_LIGHT_GLOBAL,
-                      (BX0 + 106, ISLAND_LIGHTING_Y, 'E'))
+    time_terminal(s)
 
 
-def island_light_levels(s: Spec):
-    """The island building's light levels: an enable-parent marker per level (the room's light bases), and the
-    global holding the current level."""
-    for level in LIGHT_LEVELS:
-        s.ref(light_marker(level, ISLAND_LIGHT_MARKERS), '@XMarker', BX0 + 200, ISLAND_LIGHTING_Y, 16,
-              persistent=True, opts='' if level == LIGHT_DEFAULT else 'disabled')
-    glob(s, ISLAND_LIGHT_GLOBAL)
-    s.op('set', ISLAND_LIGHT_GLOBAL, 'FLTV', LIGHT_DEFAULT)
+def time_terminal(s: Spec):
+    s.comment('the Time terminal (1.3): the hour on the island, in four menus of six')
+    glob(s, ISLAND_HOUR)
+    s.op('set', ISLAND_HOUR, 'FLTV', ISLAND_HOUR_DEFAULT)
+    title = 'Sandbox Room Island: Time'
+    head = f'{title.upper()}\n'
+    top = 'SBR_TimeTerminal'
+    sc = 'SandboxRoom:TimeTerminalScript'
+    s.terminal(top, title, head + 'Sets the time of day on the island. The clock stays at the hour you pick. '
+               f'{ISLAND_HOUR_DEFAULT}:00 is the default.')
+    for h in range(24):
+        s.op('body', top, f'Island time now: {h:02}:00', f'GetGlobalValue:@{ISLAND_HOUR}:{h}')
+    for n, (group, hours) in enumerate(TIME_GROUPS, 1):
+        sub = f'SBR_TimeMenu_{group}'
+        s.terminal(sub, title, head + f'{group}: pick the hour.')
+        for h in hours:
+            s.op('menu', sub, h + 1, f'{h:02}:00' + (' (default)' if h == ISLAND_HOUR_DEFAULT else ''), '-', '-')
+        s.op('menu', top, n, f'{group} ({hours[0]:02}:00 - {hours[-1]:02}:00)', '@' + sub, '-')
+    s.op('menu', top, TIME_DEFAULT_ITEM, f'Back to the default ({ISLAND_HOUR_DEFAULT}:00)', '-', '-')
+    for term in [top] + [f'SBR_TimeMenu_{g}' for g, _ in TIME_GROUPS]:
+        s.op('script', term, sc)
+        for prop, v in (('SBR_IslandHour', '@' + ISLAND_HOUR), ('GameHour', '@GameHour'),
+                        ('IslandLocation', '@' + ISLAND_LOCATION)):
+            s.op('prop', term, sc, prop, 'Object', v)
+        s.op('prop', term, sc, 'DefaultHour', 'Float', ISLAND_HOUR_DEFAULT)
+    x, y, face = TIME_TERMINAL
+    s.ref(top + 'Ref', '@' + top, x, y, rz=FACE_EAST)
+    label(s, top + 'Label', 'Time', x, y, face, 127, 34)
 
 
 def island_tower(s: Spec, tx: int, ty: int):
@@ -1945,8 +2087,13 @@ def island_markers(s: Spec):
     s.outdoors, s.z0 = True, ISLAND_Z
     s.comment('the island spawn points, and the marker of its zone (polling the player while the island is loaded)')
     for k, (x, y) in enumerate(ISLAND_SPAWNS):
-        s.ref(f'SBR_IslandSpawn{k}', '@XMarkerHeading', x, y, 16, rz=k * 40 % 360, persistent=True)
-    s.ref('SBR_IslandZone', '@XMarkerHeading', 0, 0, 16, persistent=True)
+        s.ref(f'SBR_IslandSpawn{k}', '@XMarkerHeading', x, y, ground_z(x, y) + 16, rz=k * 40 % 360, persistent=True)
+    s.ref('SBR_IslandZone', '@XMarkerHeading', 0, 0, ground_z(0, 0) + 16, persistent=True)
+    # the safety net's arrival point here (SafetyNetScript): inside the building, by the door from the room
+    s.ref('SBR_IslandEntryMarker', '@XMarkerHeading', *ISLAND_ENTRY, 4, rz=90, persistent=True)
+    sn = 'SandboxRoom:SafetyNetScript'
+    s.op('prop', 'SBR_Main', sn, 'IslandLocation', 'Object', '@' + ISLAND_LOCATION)
+    s.op('prop', 'SBR_Main', sn, 'IslandEntryMarker', 'Object', '@SBR_IslandEntryMarker')
     s.outdoors, s.z0 = False, 0
 
 
@@ -1960,8 +2107,14 @@ def island(s: Spec):
         label(s, top + 'IslandLabel', text, x, ISLAND_TERMINAL_Y, 'S', 127, 34)
     weather_terminal(s, ISLAND_TERMINAL_X0 + len(PLACED_TERMINALS) * ISLAND_TERMINAL_PITCH, ISLAND_TERMINAL_Y)
     s.comment('the open ground: stand-in buildings, barricades, trees and rocks; spawn points; the zone and button')
-    for k, (base, x, y, z, rz) in enumerate(ISLAND_PROPS):
-        s.ref(f'SBR_IslProp_{k}', '@' + base, x, y, z, rz=rz)
+    for k, prop in enumerate(ISLAND_PROPS):
+        if prop is None:
+            continue
+        base, x, y, z, rz = prop
+        # on the hills: trees and rocks at the ground under their middle, sunk a little; the rest at the lowest
+        # ground under them
+        tree = base.startswith(('Tree', 'Rock', 'Qry'))
+        s.ref(f'SBR_IslProp_{k}', '@' + base, x, y, z + (ground_z(x, y) - 8 if tree else ground_z(x, y, 160)), rz=rz)
     zone, zs = 'SBR_IslandZone', 'SandboxRoom:ArenaZoneScript'
     s.op('remove', zone, 'VMAD')
     s.op('script', zone, zs)
@@ -1986,7 +2139,7 @@ def island(s: Spec):
     sc = 'SandboxRoom:IslandScript'
     s.op('script', 'SBR_Island', sc)
     for prop, v in (('IslandLocation', '@' + ISLAND_LOCATION), ('GameHour', '@GameHour'), ('TimeScale', '@TimeScale'),
-                    ('SBR_WeatherForced', '@' + WEATHER_FORCED)):
+                    ('SBR_WeatherForced', '@' + WEATHER_FORCED), ('SBR_IslandHour', '@' + ISLAND_HOUR)):
         s.op('prop', 'SBR_Island', sc, prop, 'Object', v)
 
 

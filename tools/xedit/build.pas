@@ -60,7 +60,7 @@ const
                                                               // have conditions
 
 var
-  log, cache, refIdx, touched, made, indexed: TStringList;
+  log, cache, refIdx, touched, touchedIds, made, indexed: TStringList;
   cur, refCell: IInterface;
   nErr, nOk: integer;
 
@@ -479,11 +479,15 @@ begin
   if GetIsInitiallyDisabled(r) <> (Opt(opts, 'disabled') <> '') then
     SetIsInitiallyDisabled(r, Opt(opts, 'disabled') <> '');
   touched.Add(edid);
+  touchedIds.Add(IntToHex(GetLoadOrderFormID(r), 8));
   Remember(edid, r);
 end;
 
 // Delete this plugin's references in the cell whose editor IDs start with PREFIX and were not placed by this
-// run's ref operations (things taken out of the spec). Run it after the cell's last ref operation.
+// run's ref operations (things taken out of the spec). Run it after the cell's last ref operation. Judged by the
+// record, not its editor ID: a reference that moved into another exterior cell is placed there anew (that cell's
+// index does not hold the old one), and the old one, under the same editor ID, has to go (1.3: the island's tower
+// stood twice after it was moved).
 procedure OpPrune(cellId, prefix: string);
 var
   cell, r: IInterface;
@@ -495,10 +499,12 @@ begin
   cell := InCur(cell);
   UseCell(cell);
   for i := refIdx.Count - 1 downto 0 do
-    if (Copy(refIdx[i], 1, Length(prefix)) = prefix) and (touched.IndexOf(refIdx[i]) < 0) then begin
+    if Copy(refIdx[i], 1, Length(prefix)) = prefix then begin
       r := ObjectToElement(refIdx.Objects[i]);
       if not Equals(ChildrenOf(GetContainer(r)), cell) then
         Continue;  // another cell's: its own prune decides
+      if touchedIds.IndexOf(IntToHex(GetLoadOrderFormID(r), 8)) >= 0 then
+        Continue;
       log.Add('removed ' + refIdx[i]);
       refIdx.Delete(i);
       Remove(r);
@@ -1127,6 +1133,9 @@ begin
   made := TStringList.Create;
   touched.Sorted := True;
   touched.Duplicates := dupIgnore;
+  touchedIds := TStringList.Create;
+  touchedIds.Sorted := True;
+  touchedIds.Duplicates := dupIgnore;
   spec := TStringList.Create;
   spec.LoadFromFile(SpecFile);
   cur := FileByName(TargetFile);

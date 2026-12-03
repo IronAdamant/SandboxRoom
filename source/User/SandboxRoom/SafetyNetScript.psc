@@ -3,9 +3,10 @@ Scriptname SandboxRoom:SafetyNetScript extends Quest
 island outdoors), while the player is inside it (ArenaZoneScript), and the holotape's safety net, anywhere while it is on. While either does, the player is
 essential: going down puts them in bleedout instead of killing them, and this script decides what happens then.
 In a zone the round resets (ArenaZoneScript.Knockout). Anywhere else, with the safety net on, the player is
-healed and, once back on their feet (the game will not move a downed player), brought to the Sandbox Room; from
-outside the room (and the island) Teleport Out then takes them back to where they fell. A player made essential by something else
-is never made mortal here.}
+healed and, once back on their feet (the game will not move a downed player), brought to safety: on the island
+(outside its zone) to the island's building, anywhere else (the room, the game's world and the add-ons') to the
+Sandbox Room; from outside the room and the island Teleport Out then takes them back to where they fell. A player
+made essential by something else is never made mortal here.}
 
 GlobalVariable Property SBR_SafetyNet Auto Const Mandatory
 {1 while the safety net is on (the holotape menu offers "turn on" or "turn off" from it).}
@@ -13,6 +14,9 @@ Location Property SBR_Location Auto Const Mandatory
 {The Sandbox Room and its island (a child location): caught there, the player's return point is kept.}
 ObjectReference Property SBR_EntryMarker Auto Const Mandatory
 {Where a player caught by the safety net is brought: the room's arrival point.}
+Location Property IslandLocation Auto Const
+ObjectReference Property IslandEntryMarker Auto Const
+{Caught on the island (1.3), the player is brought here instead: inside the island's building.}
 ObjectReference Property SBR_ReturnMarker Auto Const Mandatory
 GlobalVariable Property SBR_ReturnSaved Auto Const Mandatory
 ActorValue Property Health Auto Const Mandatory
@@ -47,7 +51,7 @@ EndFunction
 Function SetSafetyNet(bool abOn)
 	If abOn
 		SBR_SafetyNet.SetValue(1)
-		Debug.Notification("Safety net on: you cannot die. Going down brings you to the Sandbox Room, healed.")
+		Debug.Notification("Safety net on: you cannot die. Going down brings you to safety, healed.")
 	Else
 		SBR_SafetyNet.SetValue(0)
 		Debug.Notification("Safety net off")
@@ -111,13 +115,22 @@ Event OnTimer(int aiTimerID)
 		SBR_ReturnMarker.MoveTo(player)  ; Teleport Out goes back to where they fell
 		SBR_ReturnSaved.SetValue(1)
 	EndIf
-	player.MoveTo(SBR_EntryMarker)
+	bool island = IslandEntryMarker && IslandLocation && player.IsInLocation(IslandLocation)
+	If island
+		player.MoveTo(IslandEntryMarker)
+	Else
+		player.MoveTo(SBR_EntryMarker)
+	EndIf
 	SandboxRoom:HolotapeScript.BringFollowers()
 	player.ResetHealthAndLimbs()
 	player.RestoreValue(Health, RestoreAll)
 	player.RestoreValue(Rads, RestoreAll)
 	rescuing = false
 	Update()
-	Debug.Notification("Safety net: knocked out, healed and brought to the Sandbox Room")
+	If island
+		Debug.Notification("Safety net: knocked out, healed and brought to the island's building")
+	Else
+		Debug.Notification("Safety net: knocked out, healed and brought to the Sandbox Room")
+	EndIf
 	Debug.Trace(self + " SandboxRoom safety: rescued after " + rescuePolls + " checks, in the room " + player.IsInLocation(SBR_Location))
 EndEvent

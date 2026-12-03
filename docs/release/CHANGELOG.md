@@ -9,11 +9,14 @@ New
   they stand, and again to wake them. It reads FREEZE or UNFREEZE.
 - **Enemies out of the arena are not enemies**: once you walk out, the frozen spawns no longer count as hostile, so
   crafting stations, waiting and sleeping work. You can still shoot them, without any crime.
-- **The Island**: a door in the arena lobby leads outdoors, to a flat island with sandy beaches in an endless sea,
-  always on a sunny afternoon. An Institute-style building holds every spawn terminal, its own Lighting terminal and
-  the door back; enemies land out on the island and freeze whenever you step inside. Stairs lead up to the roof. A
-  freeze button on a tower by the southern beach, empty shacks, barricades, trees and rocks for cover.
+- **The Island**: a door in the arena lobby leads outdoors, to an island of low hills and sandy beaches in an
+  endless sea, always on a sunny afternoon. A glass building holds every spawn terminal and the door back; enemies
+  land out on the island and freeze whenever you step inside. Stairs lead up to its glass roof. A freeze button on
+  a tower south of the building, empty shacks, barricades, trees and rocks for cover. With the safety net on,
+  going down on the island brings you back to its building.
 - **Weather terminal** (island): the game's weathers, and empty slots for modded ones.
+- **Time terminal** (island, by the door from the room): set the island's time of day, any hour; it stays
+  there until you change it. 15:00 by default.
 - **Modded enemies terminal** (lobby and island): empty slots for mod authors. Add enemies to the form list
   `SBR_ModdedEnemies` (weathers: `SBR_ModdedWeathers`) in FO4Edit to test them here.
 - The holotape can be made, for free, at a chemistry station (in case it never arrived).

@@ -7,8 +7,8 @@ existing save), the (Sandbox Room) Holotape is added to your inventory. Play it 
   Teleport In   remembers exactly where you are and takes you to the Sandbox Room
   Teleport Out  takes you back to exactly where you were, with everything you are carrying
   Safety net    turn on or off (off to begin with; new in 1.1). While it is on you cannot die anywhere: going
-                down brings you to the Sandbox Room, healed (health, limbs, radiation), once you are back on your
-                feet. Teleport Out then takes you back to where you fell.
+                down brings you to the Sandbox Room (on the island: to its building), healed (health, limbs,
+                radiation), once you are back on your feet. Teleport Out then takes you back to where you fell.
 Your companions, Dogmeat included, come with you on Teleport In, Teleport Out and the safety net (the game brings
 along one told to wait, too).
 Console: coc SandboxRoom (no return point that way).
@@ -32,11 +32,11 @@ WHAT'S INSIDE
   it then reads UNFREEZE.
   Out of the arena they are not enemies (new in 1.3): crafting, waiting and sleeping work in the lobby and the
   hall. You can still shoot them, with no crime.
-- The Island (new in 1.3, through the door under THE ISLAND sign in the arena lobby): an outdoor arena on a flat
-  island with sandy beaches in an endless sea, always a sunny afternoon. The building holds the spawn terminals, a
-  Weather terminal, its own Lighting terminal and the door back; enemies freeze while you are inside it. Stairs lead
-  to the roof. The island's freeze button stands on a tower by the southern beach. Leaving the island puts the
-  weather and the clock back.
+- The Island (new in 1.3, through the door under THE ISLAND sign in the arena lobby): an outdoor arena on an
+  island of low hills and sandy beaches in an endless sea, always a sunny afternoon. The glass building holds the
+  spawn terminals, Weather and Time terminals and the door back; enemies freeze while you are inside it. Stairs lead to the
+  roof. The island's freeze button stands on a tower south of the building. Leaving the island puts the weather
+  and the clock back.
 - For mod authors (new in 1.3): the Modded enemies terminal (lobby and island) spawns what you add to the form list
   SBR_ModdedEnemies, and the Weather terminal's modded slots use SBR_ModdedWeathers. Add to them in FO4Edit from
   your own plugin (overriding the list).

@@ -2,7 +2,7 @@
 
     python tools/build/build.py --ack "D:/Coding Projects/AgentCreationKit"
 
-Steps: regenerate work/spec.txt and the sign assets (installed into Data), run tools/xedit/build.pas through AgentCreationKit's unattended xEdit runner
+Steps: regenerate work/spec.txt, the sign assets and the island's glass (island_meshes.py; installed into Data), run tools/xedit/build.pas through AgentCreationKit's unattended xEdit runner
 (loading the add-ons that already exist so they are updated, not recreated), paint the island's landscape layers
 (land_layers.py), copy the plugins to data/.
 Safe to re-run: see build.pas. Requires work/scan/*.tsv from tools/xedit/scan.pas.
@@ -30,6 +30,10 @@ def main():
     import signs
     signs.install(signs.build(a.ack, Path(a.game)), Path(a.game))
     print('signs made and installed')
+    if make_spec.ISLAND:
+        import island_meshes
+        island_meshes.install(island_meshes.build(a.ack, Path(a.game)), Path(a.game))
+        print('island glass made and installed')
     data = Path(a.game) / 'Data'
     addons = []  # one plugin since 1.0: the DLC content is in Sandbox Room.esp
     cmd = [sys.executable, '-m', 'ack', 'xedit', 'run', str(REPO / 'tools' / 'xedit' / 'build.pas'), make_spec.MAIN,

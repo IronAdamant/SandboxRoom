@@ -8,7 +8,7 @@ GETTING THERE
 A few seconds after you get the Pip-Boy (in Vault 111, with an alternative start, or shortly after loading an existing save), the (Sandbox Room) Holotape is added to your inventory. Play it from the Pip-Boy:
 - Teleport In: remembers exactly where you are and takes you to the Sandbox Room.
 - Teleport Out: takes you back to exactly where you were, with everything you are carrying.
-- Safety net (new in 1.1): turn it on or off (it starts off). While it is on you can't die anywhere: going down brings you to the Sandbox Room, healed (health, limbs and radiation), once you are back on your feet, and Teleport Out takes you back to where you fell.
+- Safety net (new in 1.1): turn it on or off (it starts off). While it is on you can't die anywhere: going down brings you to the Sandbox Room (on the island: to its building), healed, once you are back on your feet, and Teleport Out takes you back to where you fell.
 Your companions, Dogmeat included, come with you on Teleport In, Teleport Out and the safety net. (The game brings one you told to wait along too.)
 PC console alternative: coc SandboxRoom (no return point that way).
 
@@ -47,9 +47,9 @@ Through the door under the ARENA sign.
 
 THE ISLAND (new in 1.3)
 Through the door under THE ISLAND sign in the arena lobby.
-- An outdoor arena: a flat island with sandy beaches in an endless sea, always a sunny afternoon.
-- An Institute-style building with the spawn terminals, a Weather terminal and the door back. Enemies freeze while you are inside it. Stairs lead to the roof.
-- Shacks, barricades, trees and rocks for cover, and a freeze button on a tower by the southern beach.
+- An outdoor arena: an island of low hills and sandy beaches in an endless sea, always a sunny afternoon.
+- A glass building with the spawn terminals, Weather and Time (any hour) terminals and the door back. Enemies freeze while you are inside it. Stairs lead to the roof.
+- Shacks, barricades, trees and rocks for cover, and a freeze button on a tower south of the building.
 - Weather terminal: Commonwealth, Far Harbor and Nuka-World weathers, plus ten modded slots (SBR_ModdedWeathers). Leaving puts the weather and clock back.
 
 PERKS & STATS (new in 1.1)
@@ -89,7 +89,7 @@ CHANGELOG
 - New: weapon choice for armed enemies (Mixed, Ranged only, Melee only). Counts are 1, 2, 5 or 10.
 - New: freeze button in the arena.
 - New: spawns are not hostile outside the arena: crafting, waiting and sleeping work. No crime for killing them.
-- New: The Island, an outdoor arena with a Weather terminal.
+- New: The Island, an outdoor arena.
 - New: Modded enemies and Modded weather slots for mod authors.
 - The holotape can be crafted for free at a chemistry station.
 - No longer a light plugin (ESL): it now uses a load order slot (the island's landscape needs it). Updating from 1.2 or earlier: Teleport Out and save before you update. Sandbox Room starts over in that save (it is no longer a light plugin), and a save made inside the room loads somewhere else.
