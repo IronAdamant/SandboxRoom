@@ -17,7 +17,7 @@ Plus `Sandbox Room - Readme.txt` at the top. Manual installs copy the contents o
 | `nexus_file_description.txt` | the uploaded file's description | 255 characters (the form cuts off the rest) |
 | `nexus_summary_350.txt` | the mod's brief overview (summary) | 350 characters |
 | `nexus_description.bbcode` | the mod page's description (paste into the BBCode / source view) | |
-| `bethesda_net_version_notes.txt` | the changelog entry for the version (the same notes as Bethesda.net) | |
+| `nexus_changelog.md` | the mod page's changelog: one line per entry, a block per version | |
 | `CHANGELOG.md` | the full changelog, for reference | |
 
 ## Steps
@@ -30,8 +30,7 @@ Plus `Sandbox Room - Readme.txt` at the top. Manual installs copy the contents o
    - Remove the "Mod manager download" option only if you want to; leave it on (the zip is a FOMOD).
 2. The previous version's file: edit it and move it to **Old Versions** (or Archived), so only the new one is under
    Main Files. Do not delete it: players on old saves sometimes need it.
-3. **Changelog**: add an entry for X.Y.Z with the lines of `bethesda_net_version_notes.txt` (without its first line,
-   the version number).
+3. **Changelog**: add version X.Y.Z with the lines of its block in `nexus_changelog.md`, one entry per line.
 4. **Description**: replace the mod page description with `nexus_description.bbcode`, and the summary with
    `nexus_summary_350.txt` if it changed.
 5. Requirements on the mod page stay the same: the five DLC (Automatron, Far Harbor, Nuka-World, Contraptions
