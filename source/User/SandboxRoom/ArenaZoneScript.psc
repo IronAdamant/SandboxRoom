@@ -175,7 +175,9 @@ EndFunction
 ; The freeze button was shot or used (FreezeButtonScript).
 Function PressButton()
 	float now = Utility.GetCurrentRealTime()
-	If now - lastPress < ButtonDelay
+	; real time counts from the game's launch, lastPress is saved: after a reload now can be less than it (round 11:
+	; the arena's button did nothing until the new session caught up with the old one)
+	If now >= lastPress && now - lastPress < ButtonDelay
 		Return
 	EndIf
 	lastPress = now
@@ -231,6 +233,9 @@ Function Knockout()
 	EndIf
 	Actor player = Game.GetPlayer()
 	int seconds = (Utility.GetCurrentRealTime() - roundStart) as int
+	If seconds < 0
+		seconds = 0  ; the round began before a reload (real time counts from the game's launch)
+	EndIf
 	If round == Fighting
 		knockouts += 1
 		lastRound = seconds
