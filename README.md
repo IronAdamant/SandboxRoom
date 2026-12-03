@@ -73,13 +73,14 @@ ceiling lights.
   glass panes made by `tools/build/island_meshes.py` (build.py runs it): copies of the vanilla pane
   BldGlassTransExt02.nif resized, its Havok compressed-mesh collision included (bounding boxes and the vertex
   codec scaled), with a copy of the game's clean window glass material; Institute posts
-  (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. Two
-  lights only, at the door from the room (`DOOR_LIGHTS`): the sun comes in. The island's zone is everything outside the building (an inverted box), so
+  (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. A ring of
+  floor slabs outside the glass walls (`glass_foot`). Two wall lights outside the front door, always at 20%
+  (`DOOR_LIGHTS`), otherwise none: the sun comes in. The island's zone is everything outside the building (an inverted box), so
   spawns freeze while you are inside. With the safety net on, going down in the building brings the player to
   `SBR_IslandEntryMarker` by the door (SafetyNetScript), not the room.
 - Cover: empty shacks, barricades, maples and rocks (on their flat pads, by `ground_z`; the shacks and barricades
   `PROP_LIFT` over the ground). The freeze button stands
-  on a small two-storey Institute tower south of the building, a third of the way in from the southern headland
+  on a small two-storey Institute tower (walls finished inside and out; the sign's open ends and top closed with Institute posts) south of the building, a third of the way in from the southern headland
   (`tower_centre`).
 - `SBR_Island` quest (IslandScript): on arrival time scale 1 and 15:00 (reset every ten minutes); on leaving, the
   time scale back and any forced weather released.

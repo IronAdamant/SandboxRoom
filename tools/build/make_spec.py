@@ -774,8 +774,7 @@ def room_light(s: Spec, edid: str, x: int, y: int, z: int, radius: int, markers:
               opts=f'radius={radius} parent={light_marker(level, markers)}')
 
 
-EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}
-CORNER_RZ = {'SW': 0, 'NW': 90, 'NE': 180, 'SE': 270}  # turns an outer corner piece (made for the cell's south-west)  # turns a deck edge piece (made for the cell's south edge)
+EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}  # turns a deck edge piece (made for the cell's south edge)
 
 
 def deck(s: Spec, prefix: str, cells: list, z: int, rails: list, glass: bool = False):
@@ -1688,10 +1687,14 @@ ISLAND_ENTRY = (BX0 + 160, ISLAND_DOOR_Y)   # the safety net's arrival point on 
 # grouped in four menus; IslandScript keeps the clock at it
 ISLAND_HOUR, ISLAND_HOUR_DEFAULT = 'SBR_IslandHour', 15
 TIME_TERMINAL = (BX0 + 106, ISLAND_DOOR_Y + 300, 'E')
-# round 4: two lights at the doorway from the room, by the Time terminal (at night the glass building is dark),
-# under the roof either side of the door; at the room's default brightness
-DOOR_LIGHTS = [(BX0 + 160, ISLAND_DOOR_Y - 200), (BX0 + 160, ISLAND_DOOR_Y + 200)]
-DOOR_LIGHT_RADIUS = 800
+# round 5: two lights by the building's front door, outside (at night the glass building is dark): wall lights on
+# the columns either side of the door, facing out; always at 20% (round 6: "permanently at 20%"), not on the
+# Lighting terminal's levels
+DOOR_LIGHTS = [(BUILDING_DOOR_X - G // 2, BY0), (BUILDING_DOOR_X + G // 2, BY0)]
+DOOR_LAMP = ('@HighTechLightWallFixture01', 24, 250)    # base, out from the wall line, height
+DOOR_LIGHT_RADIUS = 700
+# round 5 ("small solid cover or floor around the glass, so the glitches are covered"): a ring of the floor's slabs
+# outside the glass walls, flush with the floor (the kit's floor trims are rusty, whatever the material swap)
 TIME_GROUPS = [('Night', range(0, 6)), ('Morning', range(6, 12)), ('Afternoon', range(12, 18)),
                ('Evening', range(18, 24))]
 TIME_DEFAULT_ITEM = 100                     # TimeTerminalScript: item N is hour N - 1, this one the default
@@ -1808,7 +1811,14 @@ def flat_pads() -> list:
         base, x, y = prop[:3]
         pad = prop_pad(base)
         if pad:
-            props.append([x, y, *pad, hills(x, y) * shore_mask(math.hypot(x, y), shore_radius(math.atan2(y, x)))])
+            level = hills(x, y) * shore_mask(math.hypot(x, y), shore_radius(math.atan2(y, x)))
+            # round 5: one near the building raised the ground over its corner: near the building or the tower,
+            # a prop's pad is at their level
+            for x0, x1, y0, y1, margin, ramp, _ in pads:
+                d = (max(x0 - x, 0, x - x1) ** 2 + max(y0 - y, 0, y - y1) ** 2) ** 0.5
+                if d < margin + ramp + pad[0] + pad[1]:
+                    level = 0
+            props.append([x, y, *pad, level])
     group = list(range(len(props)))
 
     def root(i):
@@ -1984,6 +1994,14 @@ def glass_walls(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
         s.ref(f'{prefix}Corner{k}', POST, x, y, 32, opts='scale=2')
 
 
+def glass_foot(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
+    """A ring of floor slabs one cell wide around x0..x1, y0..y1, its top flush with the building's floor."""
+    ring = [(x, y) for x in range(x0 - G // 2, x1 + G, G) for y in range(y0 - G // 2, y1 + G, G)
+            if not (x0 < x < x1 and y0 < y < y1)]
+    for k, (x, y) in enumerate(ring):
+        s.ref(f'{prefix}_{k}', FLOOR_BASE, x, y, 1, opts=SWAP)
+
+
 def glass_rails(s: Spec, prefix: str, rails: list, z: int):
     """Glass railings on deck edges ((cell, side) as deck() takes them, or (cell, side, out): out from the cell's
     middle, RAIL_OUT if not given): a pane on the line of the deck's edge trim, a metal post at each end of it, and
@@ -2036,10 +2054,12 @@ def island_building(s: Spec):
          [((x, y), 'S') for x, y in landing if y < DECK_Y0 + G], glass=True)
     stairs(s, 'SBR_IslStairs1', DECK_X0, stair1_y, 0, 'E')
     stairs(s, 'SBR_IslStairs2', 1126, hy0, H1, 'S')
+    base, out, z = DOOR_LAMP
     for k, (x, y) in enumerate(DOOR_LIGHTS):
-        s.ref(f'SBR_IslDoorLamp_{k}', '@InsLightFixture02', x, y, GLASS_TOP - 36)
-        s.ref(f'SBR_IslDoorLight_{k}', f'@SBR_Light{LIGHT_DEFAULT}', x, y, GLASS_TOP - 90,
+        s.ref(f'SBR_IslDoorLamp_{k}', base, x, y - out, z, rz=180)
+        s.ref(f'SBR_IslDoorLight_{k}', '@SBR_Light20', x, y - out - 60, z - 20,
               opts=f'radius={DOOR_LIGHT_RADIUS}')
+    glass_foot(s, 'SBR_IslBldFoot', BX0, BX1, BY0, BY1)
     time_terminal(s)
 
 
@@ -2077,16 +2097,13 @@ def island_tower(s: Spec, tx: int, ty: int):
     """The freeze button's tower: two storeys of Institute wall around a 512 square, a roof with railings."""
     h = TOWER_HALF - G // 2  # the inner square's half width: the outer walls stand in the ring of cells around it
     outer_ring(s, 'SBR_IslTower', tx - h, tx + h, ty - h, ty + h, {}, BUILDING_TIERS)
+    # round 5: the walls' inner faces too, as the room's (the kit's walls are one-sided: from the roof the tower's
+    # walls showed through)
+    wall_ring(s, 'SBR_IslTowerIn', tx - h, tx + h, ty - h, ty + h, {}, BUILDING_TIERS)
     roof = cells(tx - h, tx + h, ty - h, ty + h)  # like the building's: the outer walls' faces are 32 further out
     edge = [((x, y), side) for x, y in roof for side, (dx, dy) in INWARD.items()
             if not (tx - h < x + dx * G < tx + h and ty - h < y + dy * G < ty + h)]
     deck(s, 'SBR_IslTowerRoof', roof, ROOF_Z, edge)
-    # round 4: the roof's corners were open (the edge trims and railings end short of them, and the walls' corner
-    # columns are hollow on top): the kit's rounded outer corners of both
-    for name, (x, y) in {'SW': (tx - h + G // 2, ty - h + G // 2), 'SE': (tx + h - G // 2, ty - h + G // 2),
-                         'NE': (tx + h - G // 2, ty + h - G // 2), 'NW': (tx - h + G // 2, ty + h - G // 2)}.items():
-        for piece in ('HitFloorEdgeCorOut01', 'HitFloorRailCorOut01'):
-            s.ref(f'SBR_IslTowerRoof{piece[8:12]}Cor{name}', '@' + piece, x, y, ROOF_Z, rz=CORNER_RZ[name], opts=SWAP)
 
 
 def weather_terminal(s: Spec, x: int, y: int):
@@ -2191,6 +2208,13 @@ def island(s: Spec):
     island_tower(s, tx, L)
     freeze_button(s, 'SBR_IslandButton', zone, 0, 0, ROOF_Z,
                   [(270, tx, L + 256, tx, L + 64 + 3, 'N'), (90, tx, L - 256, tx, L - 64 - 3, 'S')])
+    # round 5 ("still invisible in the middle, the top wall"): the sign is two one-sided panels back to back, open at
+    # its ends and top: Institute posts close them, two upright at each end (60 wide at scale 2, side by side: the
+    # sign's 134 thickness) and two lying along the top
+    for k, (dx, dy) in enumerate([(-1, -1), (-1, 1), (1, -1), (1, 1)]):
+        s.ref(f'SBR_IslandButtonEnd_{k}', POST, tx + dx * 256, L + dy * 35, ROOF_Z + 32, opts='scale=2')
+    for k, dy in enumerate((-1, 1)):
+        s.ref(f'SBR_IslandButtonTop_{k}', POST, tx + 224, L + dy * 35, ROOF_Z + 512, ry=90, opts='scale=2')
     zone_props(s, zone, 'island', [f'SBR_IslandSpawn{k}' for k in range(len(ISLAND_SPAWNS))], 'SBR_IslandButton')
     island_doors(s)
     s.outdoors, s.z0 = False, 0
