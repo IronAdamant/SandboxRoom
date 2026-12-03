@@ -1,10 +1,10 @@
 Scriptname SandboxRoomDebug:SpawnLogScript extends Quest
 {Sandbox Room debug recorder, for testing only (Sandbox Room - Debug.esp; not part of the release). Writes
 Documents\My Games\Fallout4\Logs\Script\User\SandboxRoomDebug.0.log about the spawns of the arena's and the
-island's zones: each spawn's factions (those in SBR_TeamFactions, PeaceFaction, HostileFaction), aggression, AI on
-or off, combat target and the game's reaction to that target, logged whenever any of it changes; every hit a spawn
-lands on another spawn; the player going in and out of each zone. Needs Papyrus logging on (Fallout4Custom.ini,
-[Papyrus] bEnableLogging=1).}
+island's zones: each spawn's state (peace or fight, aggression, AI on or off, combat target and the reaction to it)
+whenever it changes, and its factions (those in SBR_TeamFactions) when it is new and when it goes between peace and
+fight; every hit a spawn lands on another spawn, with both sides' targets and their reaction to each other; the
+player going in and out of each zone. Needs Papyrus logging on (Fallout4Custom.ini, [Papyrus] bEnableLogging=1).}
 
 ObjectReference[] Property Zones Auto Const Mandatory
 {The zone markers (SandboxRoom:ArenaZoneScript).}
@@ -12,7 +12,7 @@ FormList Property TeamFactions Auto Const Mandatory
 Faction Property PeaceFaction Auto Const Mandatory
 Faction Property HostileFaction Auto Const Mandatory
 ActorValue Property Aggression Auto Const Mandatory
-float Property PollInterval = 1.0 Auto Const
+float Property PollInterval = 0.5 Auto Const
 
 string Property LogName = "SandboxRoomDebug" AutoReadOnly
 int Property MaxKnown = 120 AutoReadOnly
@@ -75,15 +75,42 @@ Function Check(Actor akActor, int aiZone, int aiIndex)
 	EndIf
 	string now = StateOf(akActor)
 	If now != states[k]
+		If Kind(now) != Kind(states[k]) && Kind(now) != "dead"
+			Debug.TraceUser(LogName, "z" + aiZone + "#" + aiIndex + " " + akActor + " " + FactionsOf(akActor))
+		EndIf
 		states[k] = now
 		Debug.TraceUser(LogName, "z" + aiZone + "#" + aiIndex + " " + akActor + ": " + now)
 	EndIf
+EndFunction
+
+; The first word of a state: "dead", "PEACE" or "FIGHT".
+string Function Kind(string asState)
+	If asState == "" || asState == "dead"
+		Return asState
+	ElseIf asState >= "PEACE" && asState < "PEACE~"
+		Return "PEACE"
+	EndIf
+	Return "FIGHT"
 EndFunction
 
 string Function StateOf(Actor akActor)
 	If akActor.IsDead()
 		Return "dead"
 	EndIf
+	string s = "FIGHT"
+	If akActor.IsInFaction(PeaceFaction)
+		s = "PEACE"
+	EndIf
+	s += " | aggression " + (akActor.GetValue(Aggression) as int) + " | AI " + akActor.IsAIEnabled() + " | in combat " + akActor.IsInCombat()
+	Actor target = akActor.GetCombatTarget()
+	If target
+		s += " | target " + Who(target) + " (reaction " + akActor.GetFactionReaction(target) + ")"
+	EndIf
+	Return s
+EndFunction
+
+; Its factions among TeamFactions (slow: one check each), and the peace faction.
+string Function FactionsOf(Actor akActor)
 	string s = "factions:"
 	int n = TeamFactions.GetSize()
 	int f = 0
@@ -96,15 +123,6 @@ string Function StateOf(Actor akActor)
 	EndWhile
 	If akActor.IsInFaction(PeaceFaction)
 		s += " PEACE"
-	EndIf
-	If akActor.IsInFaction(HostileFaction)
-		s += " HOSTILE"
-	EndIf
-	s += " | aggression " + (akActor.GetValue(Aggression) as int) + " | AI " + akActor.IsAIEnabled()
-	s += " | in combat " + akActor.IsInCombat()
-	Actor target = akActor.GetCombatTarget()
-	If target
-		s += " | target " + Who(target) + " (reaction " + akActor.GetFactionReaction(target) + ": 0 neutral 1 enemy 2 ally 3 friend)"
 	EndIf
 	Return s
 EndFunction
@@ -141,11 +159,15 @@ string Function Who(ObjectReference akRef)
 EndFunction
 
 Event OnHit(ObjectReference akTarget, ObjectReference akAggressor, Form akSource, Projectile akProjectile, bool abPowerAttack, bool abSneakAttack, bool abBashAttack, bool abHitBlocked, string apMaterial)
-	If SpawnIndex(akAggressor) >= 0
-		Debug.TraceUser(LogName, "HIT " + Who(akTarget) + " hit by " + Who(akAggressor) + " with " + akSource + " / " + akProjectile)
-	EndIf
 	Actor a = akTarget as Actor
+	Actor by = akAggressor as Actor
+	If by && SpawnIndex(by) >= 0 && a != Game.GetPlayer()
+		string line = "HIT " + Who(a) + " hit by " + Who(by) + " with " + akSource + " / " + akProjectile
+		line += " | reaction target->hitter " + a.GetFactionReaction(by) + ", hitter->target " + by.GetFactionReaction(a)
+		line += " | target's target " + Who(a.GetCombatTarget()) + ", hitter's target " + Who(by.GetCombatTarget())
+		Debug.TraceUser(LogName, line)
+	EndIf
 	If a && !a.IsDead()
-		RegisterForHitEvent(akTarget)  ; hit events are one-shot
+		RegisterForHitEvent(a)  ; hit events are one-shot
 	EndIf
 EndEvent

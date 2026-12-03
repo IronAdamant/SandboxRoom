@@ -113,4 +113,10 @@ Function SpawnOne(Form akSpawn, SandboxRoom:ArenaZoneScript akZone)
 		SBR_Main.Track(spawned)
 	EndIf
 	spawned.Enable()
+	; Round 11 test: assaultrons' claws hit each other and the one hit turned on the hitter. The game drops this on an
+	; actor with no 3D (Track runs before Enable), so here, once it is in the world; and again in the zone's MakeHostile.
+	Actor sa = spawned as Actor
+	If sa
+		sa.IgnoreFriendlyHits(true)
+	EndIf
 EndFunction

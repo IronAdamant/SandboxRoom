@@ -234,14 +234,14 @@ def splice(nif, d: bytearray, blocks: dict) -> bytes:
 # Now each doorway is a closed block, made of half blocks (from the wall line to one face, 36 thick, a 256 cell
 # wide) on the kit's pieces: each keeps its template's collision (the door wall's has the opening) and gets a new
 # face shape (MetalPanelFull02: white with the Institute swap) closed on every side that shows. The front door's
-# block is three cells wide, its leaves sliding into it; the door from the room's is one cell, its opening only
-# on the inside (the outside stays wall, as before).
+# block is three cells wide (round 11: the leaves slide along its outer face); the door from the room's is one
+# cell, closed both sides (it never opens: its leaves stand on the inner block).
 FRAME_NIF = r'Meshes\Interiors\HighTech\LgRooms\HitLgRmMid02WallExLg01.nif'
 DOOR_NIF = r'Meshes\Interiors\HighTech\Animated\Doors\HitDoorLg01.nif'
 LINE, FACE, TOP = -128, -92, 256    # a half block: the wall line, its face (x), its top (z)
 OPEN_HALF, OPEN_TOP = 108, 180      # the opening: the door wall's (its collision's)
 # name -> (template, opening, end cap at -y, end cap at +y)
-HALF_BLOCKS = {'DoorFrame': ('frame', True, False, False), 'DoorFrameEnds': ('frame', True, True, True),
+HALF_BLOCKS = {'DoorFrame': ('frame', True, False, False),
                'DoorWallEnds': ('wall', False, True, True), 'DoorWallEndNeg': ('wall', False, True, False),
                'DoorWallEndPos': ('wall', False, False, True)}
 
@@ -289,11 +289,14 @@ def make_half_block(template: bytes, kind: str, opening: bool, cap_neg: bool, ca
 # out"): leaves standing out from the block's face, slid along it by a script (SlidingDoorScript, TranslateTo) instead
 # of an animation. A leaf is the vanilla door with only its leaf node Door02 (its collision: x -120..-2, y 0..8,
 # z 0..172 from the node, keyframed, so it moves with the reference) and a new closed slab over it; no controller.
-# The load door back to the room (it never opens) is the same with Door04 too, the pair side by side, closed.
-# model name -> {leaf node: (x0, x1, y0, y1) from the node, which goes to 0}
+# The load door back to the room (it never opens) is the same with Door04 too, the pair side by side, closed, on a
+# closed block (round 11: an opening behind them showed the sky past their edges). Each leaf node is moved (not only
+# its slab) so its collision, which the player activates, stands with the slab.
+# model name -> {leaf node: (x0, x1, y0, y1) of the slab from the node, the node's y}: the node goes to x 0; the
+# vanilla collision is y 0..8 from Door02, -8..0 from Door04
 LEAF_W, LEAF_T, LEAF_TOP = 122, 8, OPEN_TOP + 10   # past the opening's sides (108 from the middle) and top
-DOOR_MODELS = {'DoorLeaf': {'Door02': (-LEAF_W, 0, 0, LEAF_T)},
-               'LoadDoor': {'Door02': (-LEAF_W, 0, 37, 37 + LEAF_T), 'Door04': (0, LEAF_W, 37, 37 + LEAF_T)}}
+DOOR_MODELS = {'DoorLeaf': {'Door02': (-LEAF_W, 0, 0, LEAF_T, 0)},
+               'LoadDoor': {'Door02': (-LEAF_W, 0, 0, LEAF_T, 37), 'Door04': (0, LEAF_W, -LEAF_T, 0, 37 + LEAF_T)}}
 
 
 def leaf_quads(x0, x1, y0, y1) -> list:
@@ -323,9 +326,9 @@ def make_door_model(template: bytes, leaves: dict, ack) -> bytes:
     assert children[0] == 4 and set(children[1:]) == {i for i, _ in names.values()}, children
     struct.pack_into('<4i', d, root + 80, *[c if any(names[n][0] == c for n in leaves) else -1 for c in children[1:]])
     blocks = {}
-    for name, (x0, x1, y0, y1) in leaves.items():
+    for name, (x0, x1, y0, y1, node_y) in leaves.items():
         i, start = names[name]
-        struct.pack_into('<f', d, start + 16, 0.0)  # the node at the model's origin (the vanilla had it slid)
+        struct.pack_into('<2f', d, start + 16, 0.0, node_y)  # the node at x 0 (the vanilla had it slid)
         kids = struct.unpack_from('<5i', d, start + 76)
         struct.pack_into('<5i', d, start + 76, kids[0], -1, -1, -1, -1)
         _, _, cs, ce = ranges[kids[0]]

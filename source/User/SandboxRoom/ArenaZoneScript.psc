@@ -326,9 +326,10 @@ Function Track(ObjectReference akRef)
 	EndIf
 	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": tracking " + akRef + ", player inside = " + inside)
 	If a
-		; round 10 test: 10 assaultrons (and 10 raiders) still fought each other with matching factions: spawns
-		; crowded round a few spawn points hit each other aiming at the player, and the game turns an ally on one
-		; that keeps hitting it
+		; round 10/11 tests: spawns of one faction (RobotFaction is its own friend) fought each other: crowded round
+		; the spawn points their claws and shots hit each other, and the game turns an ally on one that keeps
+		; hitting it. Set here and in MakeHostile and SpawnTerminalScript.SpawnOne (once in the world: it does not
+		; take on an actor with no 3D)
 		a.IgnoreFriendlyHits(true)
 		a.EnableAI(Awake())
 		If peaceful
@@ -439,6 +440,15 @@ Function MakePeaceful(Actor akActor, int aiIndex)
 	RegisterForHitEvent(akActor)  ; shot while at peace: back to its factions (OnHit)
 EndFunction
 
+; A spawn fighting another spawn: out of that fight (it takes up the player again).
+Function StopInfight(Actor akActor, int aiIndex)
+	Actor target = akActor.GetCombatTarget()
+	If target && spawned.Find(target) >= 0
+		akActor.StopCombat()
+		Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": spawn " + aiIndex + " " + akActor + " was fighting spawn " + target + ": stopped")
+	EndIf
+EndFunction
+
 Function MakeHostile(Actor akActor, int aiIndex)
 	UnregisterForHitEvent(akActor)
 	akActor.StopCombat()  ; no fight left over from before (spawns must not carry on against each other)
@@ -463,6 +473,8 @@ Function MakeHostile(Actor akActor, int aiIndex)
 		given = " " + HostileFaction
 	EndIf
 	akActor.SetValue(Aggression, aggro[aiIndex])
+	akActor.IgnoreFriendlyHits(true)
+	RegisterForHitEvent(akActor)  ; OnHit: a spawn that turns on another is stopped
 	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": spawn " + aiIndex + " " + akActor + " hostile, factions:" + given + ", aggression " + aggro[aiIndex])
 EndFunction
 
@@ -471,8 +483,19 @@ EndFunction
 Event OnHit(ObjectReference akTarget, ObjectReference akAggressor, Form akSource, Projectile akProjectile, bool abPowerAttack, bool abSneakAttack, bool abBashAttack, bool abHitBlocked, string apMaterial)
 	int i = spawned.Find(akTarget)
 	Actor a = akTarget as Actor
-	If i >= 0 && a && peaceful
+	If i < 0 || !a
+		Return
+	EndIf
+	If peaceful
 		MakeHostile(a, i)
+	ElseIf !a.IsDead()
+		; in the fight: a spawn hit by another spawn (a claw or a shot meant for the player) must not take it up
+		Actor by = akAggressor as Actor
+		If by && spawned.Find(by) >= 0
+			StopInfight(a, i)
+			StopInfight(by, spawned.Find(by))
+		EndIf
+		RegisterForHitEvent(a)  ; hit events are one-shot
 	EndIf
 EndEvent
 

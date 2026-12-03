@@ -1980,12 +1980,12 @@ def glass_statics(s: Spec):
 # wall piece for its collision), one each side of the wall line. The front door's is three cells wide (the door's
 # leaves slide 106 each way, into it: the vanilla door's slid out past the kit's wall into the glass); the glass and
 # columns of its side cells stay, inside it (the panes' collision). The door from the room's is one cell, its
-# opening on the inside only. Round 11: the vanilla door's Open animation never played on the island (its own mesh or
+# opening on the inside only (round 11: closed). Round 11: the vanilla door's Open animation never played on the island (its own mesh or
 # ours) and the leaves clipped in the opening, so the front door is two leaves (SBR_IslandDoorLeaf, an activator with
 # DoorLeaf.nif) standing just out from the block's outer face, slid along it by SlidingDoorScript (TranslateTo); the
 # load door back to the room (it never opens) is the vanilla one with LoadDoor.nif, its leaves on the inner face.
 DOOR_BLOCKS = {name: (-128, -128, 0, -92, 128, 256) for name in
-               ('DoorFrame', 'DoorFrameEnds', 'DoorWallEnds', 'DoorWallEndNeg', 'DoorWallEndPos')}
+               ('DoorFrame', 'DoorWallEnds', 'DoorWallEndNeg', 'DoorWallEndPos')}
 LEAF_BOUNDS = (-122, 0, 0, 0, 8, 190)            # DoorLeaf.nif (island_meshes.py LEAF_W, LEAF_T, LEAF_TOP)
 LOAD_DOOR_BOUNDS = (-122, -8, 0, 122, 45, 190)   # LoadDoor.nif, with the vanilla collision behind the leaves
 LEAF_OUT = 37                                    # a leaf's back: 1 off the block's face (36 from the wall line)
@@ -2030,7 +2030,9 @@ def doorway_blocks(s: Spec, prefix: str, x0: int, y0: int):
         s.ref(f'{prefix}DoorS{side}', '@SBR_DoorFrame', BUILDING_DOOR_X, y, rz=rz, opts=SWAP)
         s.ref(f'{prefix}DoorS{side}L', f'@SBR_DoorWallEnd{ends[0]}', left, y, rz=rz, opts=SWAP)
         s.ref(f'{prefix}DoorS{side}R', f'@SBR_DoorWallEnd{ends[1]}', right, y, rz=rz, opts=SWAP)
-    s.ref(f'{prefix}DoorWIn', '@SBR_DoorFrameEnds', x0 + G // 2, ISLAND_DOOR_Y, rz=0, opts=SWAP)
+    # the door from the room never opens: closed both sides, its leaves on the inner block (round 11: an opening
+    # behind them showed the sky past their edges)
+    s.ref(f'{prefix}DoorWIn', '@SBR_DoorWallEnds', x0 + G // 2, ISLAND_DOOR_Y, rz=0, opts=SWAP)
     s.ref(f'{prefix}DoorWOut', '@SBR_DoorWallEnds', x0 - G // 2, ISLAND_DOOR_Y, rz=180, opts=SWAP)
 
 
