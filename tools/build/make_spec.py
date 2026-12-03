@@ -779,10 +779,11 @@ EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}  # turns a deck edge piece (made
 
 def deck(s: Spec, prefix: str, cells: list, z: int, rails: list, glass: bool = False):
     """A gallery deck: slabs on 256 cells (centre points) with their top at z, and an edge trim and handrail
-    on each (cell, side) in rails; glass: the island building's glass railings (1.3) instead of the kit's."""
+    on each (cell, side) in rails; glass: the island building's glass railings (1.3) instead of the kit's (a rail
+    may give its own distance out, glass_rails)."""
     for k, (x, y) in enumerate(cells):
         s.ref(f'{prefix}_{k}', FLOOR_BASE, x, y, z, opts=SWAP)
-    for k, ((x, y), side) in enumerate(rails):
+    for k, ((x, y), side, *_) in enumerate(rails):
         s.ref(f'{prefix}Edge_{k}', '@HitFloorEdgeStraight01', x, y, z, rz=EDGE_RZ[side], opts=SWAP)
         if not glass:
             s.ref(f'{prefix}Rail_{k}', '@HitFloorRailStraight01', x, y, z, rz=EDGE_RZ[side], opts=SWAP)
@@ -1672,11 +1673,22 @@ RAIL_OUT = 144                              # the rail line: the middle of the d
 # building, the tower and the stand-in shacks, and towards the beach.
 HILL_WAVES = [(55, 2900, 3300, 0.4, 1.9), (35, 1700, 2100, 2.2, 0.7), (20, 1000, 1200, 4.1, 3.3)]
 HILL_SHORE = (1200, 350)                    # full height up to this far inside the shore radius, none from here
+# Round 4 ("some buildings clip the ground, gaps under rocks"): the ground is flat under every prop but the trees,
+# at the hills' height at its middle (in steps of 8, the landscape's own): (margin, ramp) by editor ID prefix, as
+# flat_pads takes them. The buildings stand PROP_LIFT over it (their floors met the ground: grass through them).
+PROP_PADS = {'ShackMetalPrefabCompleteLg': (500, 450), 'ShackMetalPrefabCompleteSm': (380, 400),
+             'BOSBarricadeWallPlatform': (420, 400), 'BarricadeWall': (320, 350), 'BOSBarricadePlatform': (480, 400),
+             'Rock': (260, 350), 'QryMound': (420, 400)}
+PROP_LIFT = 8
 ISLAND_ENTRY = (BX0 + 160, ISLAND_DOOR_Y)   # the safety net's arrival point on the island: inside, by the door
 # The Time terminal (round 3, in the Lighting terminal's place: west wall, by the door from the room): any hour,
 # grouped in four menus; IslandScript keeps the clock at it
 ISLAND_HOUR, ISLAND_HOUR_DEFAULT = 'SBR_IslandHour', 15
 TIME_TERMINAL = (BX0 + 106, ISLAND_DOOR_Y + 300, 'E')
+# round 4: two lights at the doorway from the room, by the Time terminal (at night the glass building is dark),
+# under the roof either side of the door; at the room's default brightness
+DOOR_LIGHTS = [(BX0 + 160, ISLAND_DOOR_Y - 200), (BX0 + 160, ISLAND_DOOR_Y + 200)]
+DOOR_LIGHT_RADIUS = 800
 TIME_GROUPS = [('Night', range(0, 6)), ('Morning', range(6, 12)), ('Afternoon', range(12, 18)),
                ('Evening', range(18, 24))]
 TIME_DEFAULT_ITEM = 100                     # TimeTerminalScript: item N is hour N - 1, this one the default
@@ -1759,7 +1771,7 @@ def island_height(x: float, y: float) -> float:
     r, a = math.hypot(x, y), math.atan2(y, x)
     f, w = shore_radius(a), beach_width(a)
     return eased([(0, ISLAND_Z), (f, ISLAND_Z), (f + w, -64), (f + w + 1300, -1100), (f + w + 2600, -2048),
-                  (1e9, -2048)], r) + hills(x, y) * hill_mask(x, y, r, f)
+                  (1e9, -2048)], r) + hill_height(x, y, r, f)
 
 
 def hills(x: float, y: float) -> float:
@@ -1770,23 +1782,53 @@ def hills(x: float, y: float) -> float:
     return t + sum(w[0] for w in HILL_WAVES)
 
 
+def shore_mask(r: float, f: float) -> float:
+    return eased([(0, 1.0), (f - HILL_SHORE[0], 1.0), (f - HILL_SHORE[1], 0.0), (1e9, 0.0)], r)
+
+
+def prop_pad(base: str):
+    return next((pad for prefix, pad in PROP_PADS.items() if base.startswith(prefix)), None)
+
+
 @functools.cache
 def flat_pads() -> list:
-    """Where the ground stays flat: (x0, x1, y0, y1, margin, ramp): flat to margin past the box, the hills back
-    to full height ramp further out."""
+    """Where the ground is flat: (x0, x1, y0, y1, margin, ramp, level): at level (over ISLAND_Z) to margin past
+    the box, the hills back to their own height ramp further out. The building and the tower at ISLAND_Z, the
+    props at the hills' height at their middle; props whose pads (with their ramps) meet share one level, their
+    mean, so that the ground between them is flat too."""
+    import math
     tx, ty = tower_centre()
-    pads = [(BX0, BX1, BY0, BY1, 300, 700),
-            (tx - TOWER_HALF, tx + TOWER_HALF, ty - TOWER_HALF, ty + TOWER_HALF, 200, 600)]
-    pads += [(x, x, y, y, 450, 450) for base, x, y, _, _ in filter(None, ISLAND_PROPS) if base.startswith('Shack')]
+    pads = [(BX0, BX1, BY0, BY1, 300, 700, 0),
+            (tx - TOWER_HALF, tx + TOWER_HALF, ty - TOWER_HALF, ty + TOWER_HALF, 200, 600, 0)]
+    props = []
+    for prop in filter(None, ISLAND_PROPS):
+        base, x, y = prop[:3]
+        pad = prop_pad(base)
+        if pad:
+            props.append([x, y, *pad, hills(x, y) * shore_mask(math.hypot(x, y), shore_radius(math.atan2(y, x)))])
+    group = list(range(len(props)))
+
+    def root(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+    for i, (x, y, m, r, _) in enumerate(props):
+        for j, (x2, y2, m2, r2, _) in enumerate(props[:i]):
+            if math.hypot(x - x2, y - y2) < m + m2 + max(r, r2):
+                group[root(i)] = root(j)
+    for i, (x, y, m, r, _) in enumerate(props):
+        levels = [p[4] for j, p in enumerate(props) if root(j) == root(i)]
+        pads.append((x, x, y, y, m, r, 8 * round(sum(levels) / len(levels) / 8)))
     return pads
 
 
-def hill_mask(x: float, y: float, r: float, f: float) -> float:
-    m = eased([(0, 1.0), (f - HILL_SHORE[0], 1.0), (f - HILL_SHORE[1], 0.0), (1e9, 0.0)], r)
-    for x0, x1, y0, y1, margin, ramp in flat_pads():
+def hill_height(x: float, y: float, r: float, f: float) -> float:
+    h = hills(x, y) * shore_mask(r, f)
+    for x0, x1, y0, y1, margin, ramp, level in flat_pads():
         d = (max(x0 - x, 0, x - x1) ** 2 + max(y0 - y, 0, y - y1) ** 2) ** 0.5  # from the box
-        m *= eased([(0, 0.0), (margin, 0.0), (margin + ramp, 1.0), (1e9, 1.0)], d)
-    return m
+        w = eased([(0, 0.0), (margin, 0.0), (margin + ramp, 1.0), (1e9, 1.0)], d)
+        h = h * w + level * (1 - w)
+    return h
 
 
 def ground_z(x: float, y: float, reach: float = 0) -> float:
@@ -1940,12 +1982,15 @@ def glass_walls(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
 
 
 def glass_rails(s: Spec, prefix: str, rails: list, z: int):
-    """Glass railings on deck edges ((cell, side) as deck() takes them): a pane on the line of the deck's edge trim,
-    a metal post at each end of it, and one where two railings meet at a corner."""
+    """Glass railings on deck edges ((cell, side) as deck() takes them, or (cell, side, out): out from the cell's
+    middle, RAIL_OUT if not given): a pane on the line of the deck's edge trim, a metal post at each end of it, and
+    one where two railings meet at a corner. No post on the building's walls (round 4: they clipped its columns),
+    the wall's column is the railing's metal there."""
     posts, sides_of = {}, {}
-    for k, ((x, y), side) in enumerate(rails):
+    for k, ((x, y), side, *out) in enumerate(rails):
         dx, dy = INWARD[side]
-        cx, cy = x + dx * RAIL_OUT, y + dy * RAIL_OUT
+        out = out[0] if out else RAIL_OUT
+        cx, cy = x + dx * out, y + dy * out
         s.ref(f'{prefix}Glass_{k}', '@SBR_GlassRail', cx, cy, z, rz=90 if side in 'NS' else 0)
         ax, ay = abs(dy), abs(dx)  # along the railing
         for t in (-1, 1):
@@ -1955,6 +2000,8 @@ def glass_rails(s: Spec, prefix: str, rails: list, z: int):
                for a in sides for b in sides if a in 'NS' and b in 'EW']
     # at a corner one post: the two railings' end posts there go
     posts = [p for p in posts if all(abs(p[0] - c[0]) + abs(p[1] - c[1]) > 40 for c in corners)] + corners
+    if z < ROOF_Z:
+        posts = [(x, y) for x, y in posts if min(abs(x - BX0), abs(x - BX1), abs(y - BY0), abs(y - BY1)) > 30]
     for k, (x, y) in enumerate(sorted(posts)):
         s.ref(f'{prefix}Post_{k}', POST, x, y, z + RAIL_POST_Z, opts=f'scale={RAIL_POST_SCALE}')
 
@@ -1973,8 +2020,9 @@ def island_building(s: Spec):
     roof = [c for c in cells(BX0, BX1, BY0, BY1) if not (hx0 < c[0] < hx1 and hy0 < c[1] < hy1)]
     edge = [((x, y), side) for x, y in roof for side, (dx, dy) in INWARD.items()
             if not (BX0 < x + dx * G < BX1 and BY0 < y + dy * G < BY1)]
-    # around the hole, except its south side, where the stairs come up
-    edge += [((x, y), 'E') for x, y in roof if hx0 - G < x < hx0 and hy0 < y < hy1]
+    # around the hole, except its south side, where the stairs come up; its railing on the roof's side of the edge
+    # (round 4: on the trim, it stood in the top of the stairs)
+    edge += [((x, y), 'E', G // 2 - 16) for x, y in roof if hx0 - G < x < hx0 and hy0 < y < hy1]
     for k, (x, y) in enumerate(roof):
         s.ref(f'SBR_IslRoofGlass_{k}', '@SBR_GlassRoof', x, y, GLASS_TOP, ry=90)
     deck(s, 'SBR_IslRoof', [], ROOF_Z, edge, glass=True)
@@ -1985,6 +2033,10 @@ def island_building(s: Spec):
          [((x, y), 'S') for x, y in landing if y < DECK_Y0 + G], glass=True)
     stairs(s, 'SBR_IslStairs1', DECK_X0, stair1_y, 0, 'E')
     stairs(s, 'SBR_IslStairs2', 1126, hy0, H1, 'S')
+    for k, (x, y) in enumerate(DOOR_LIGHTS):
+        s.ref(f'SBR_IslDoorLamp_{k}', '@InsLightFixture02', x, y, GLASS_TOP - 36)
+        s.ref(f'SBR_IslDoorLight_{k}', f'@SBR_Light{LIGHT_DEFAULT}', x, y, GLASS_TOP - 90,
+              opts=f'radius={DOOR_LIGHT_RADIUS}')
     time_terminal(s)
 
 
@@ -2111,10 +2163,11 @@ def island(s: Spec):
         if prop is None:
             continue
         base, x, y, z, rz = prop
-        # on the hills: trees and rocks at the ground under their middle, sunk a little; the rest at the lowest
-        # ground under them
-        tree = base.startswith(('Tree', 'Rock', 'Qry'))
-        s.ref(f'SBR_IslProp_{k}', '@' + base, x, y, z + (ground_z(x, y) - 8 if tree else ground_z(x, y, 160)), rz=rz)
+        # on the hills: trees and rocks at the ground under their middle, sunk a little; the rest on their flat pad
+        # (the lowest ground under them, should it not reach), a little over it
+        sunk = base.startswith(('Tree', 'Rock', 'Qry'))
+        s.ref(f'SBR_IslProp_{k}', '@' + base, x, y,
+              z + (ground_z(x, y) - 8 if sunk else ground_z(x, y, 160) + PROP_LIFT), rz=rz)
     zone, zs = 'SBR_IslandZone', 'SandboxRoom:ArenaZoneScript'
     s.op('remove', zone, 'VMAD')
     s.op('script', zone, zs)

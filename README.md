@@ -61,7 +61,8 @@ ceiling lights.
 **The Island** (1.3; worldspace `SBRIsland`, through the load door under THE ISLAND sign in the lobby's north wall)
 - An island (made in xEdit: 4x4 cells of LAND, at z 128 out to an irregular shore, 4300-5800 units out, with a
   headland in the south; `make_spec.shore_radius`; low hills of up to about 200 on top, `make_spec.hills`, flat
-  around the building, the tower and the shacks and towards the beach), sand beaches down to just under the water line, then the
+  around the building and the tower, flat at the hills' height under every prop but the trees
+  (`PROP_PADS`, `flat_pads`), and towards the beach), sand beaches down to just under the water line, then the
   sea floor. The beach sand and the sea floor are per-vertex alpha layers over the grass, which xEdit cannot write:
   `tools/build/land_layers.py` paints them into the built plugin (build.py runs it). Ocean water, a clear climate, and the location
   `SBR_IslandLocation` (child of `SBR_Location`, which the holotape menus check).
@@ -72,11 +73,12 @@ ceiling lights.
   glass panes made by `tools/build/island_meshes.py` (build.py runs it): copies of the vanilla pane
   BldGlassTransExt02.nif resized, its Havok compressed-mesh collision included (bounding boxes and the vertex
   codec scaled), with a copy of the game's clean window glass material; Institute posts
-  (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. No
-  lights of its own: the sun comes in. The island's zone is everything outside the building (an inverted box), so
+  (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. Two
+  lights only, at the door from the room (`DOOR_LIGHTS`): the sun comes in. The island's zone is everything outside the building (an inverted box), so
   spawns freeze while you are inside. With the safety net on, going down in the building brings the player to
   `SBR_IslandEntryMarker` by the door (SafetyNetScript), not the room.
-- Cover: empty shacks, barricades, maples and rocks (placed on the hills by `ground_z`). The freeze button stands
+- Cover: empty shacks, barricades, maples and rocks (on their flat pads, by `ground_z`; the shacks and barricades
+  `PROP_LIFT` over the ground). The freeze button stands
   on a small two-storey Institute tower south of the building, a third of the way in from the southern headland
   (`tower_centre`).
 - `SBR_Island` quest (IslandScript): on arrival time scale 1 and 15:00 (reset every ten minutes); on leaving, the
