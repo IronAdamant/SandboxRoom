@@ -382,13 +382,19 @@ EndFunction
 Function RememberFactions(Actor akActor, int aiIndex)
 	int n = TeamFactions.GetSize()
 	int f = 0
+	string found = ""
 	While f < n && f < 31 * MaskInts
 		Faction fac = TeamFactions.GetAt(f) as Faction
 		If fac && akActor.IsInFaction(fac)
 			SetBit(aiIndex, f)
+			found += " " + fac
 		EndIf
 		f += 1
 	EndWhile
+	If found == ""
+		found = " none of the team factions (HostileFaction in the zone)"
+	EndIf
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": spawn " + aiIndex + " " + akActor + " factions:" + found + ", aggression " + aggro[aiIndex])
 EndFunction
 
 ; Peace (player out of the zone) or war (player in it) for every spawn still standing.
@@ -418,8 +424,10 @@ EndFunction
 
 Function MakeHostile(Actor akActor, int aiIndex)
 	UnregisterForHitEvent(akActor)
+	akActor.StopCombat()  ; no fight left over from before (spawns must not carry on against each other)
 	akActor.RemoveFromAllFactions()
 	bool any = false
+	string given = ""
 	int n = TeamFactions.GetSize()
 	int f = 0
 	While f < n && f < 31 * MaskInts
@@ -428,14 +436,17 @@ Function MakeHostile(Actor akActor, int aiIndex)
 			If fac
 				akActor.AddToFaction(fac)
 				any = true
+				given += " " + fac
 			EndIf
 		EndIf
 		f += 1
 	EndWhile
 	If !any
 		akActor.AddToFaction(HostileFaction)
+		given = " " + HostileFaction
 	EndIf
 	akActor.SetValue(Aggression, aggro[aiIndex])
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": spawn " + aiIndex + " " + akActor + " hostile, factions:" + given + ", aggression " + aggro[aiIndex])
 EndFunction
 
 ; A peaceful spawn was hit (by the player, a companion or a stray blast): it is an enemy again, still frozen, so

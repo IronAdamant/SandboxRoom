@@ -96,8 +96,10 @@ Function SpawnOne(Form akSpawn, SandboxRoom:ArenaZoneScript akZone)
 		point = points[Utility.RandomInt(0, points.Length - 1)]
 		spread = 150.0
 	EndIf
-	; Spread spawns out a little so a group does not stack on one point.
-	ObjectReference spawned = point.PlaceAtMe(akSpawn, abForcePersist = true)
+	; Spread spawns out a little so a group does not stack on one point. Placed disabled and enabled only once its zone
+	; has it (1.3 test: a batch of 10 assaultrons fought each other: the later ones were awake, very aggressive and in
+	; their own faction while the zone was still noting their factions, and the earlier ones were already neutral)
+	ObjectReference spawned = point.PlaceAtMe(akSpawn, 1, abForcePersist = true, abInitiallyDisabled = true)
 	spawned.MoveTo(point, Utility.RandomFloat(-spread, spread), Utility.RandomFloat(-spread, spread), 0.0)
 	If ForceFaction
 		Actor a = spawned as Actor
@@ -110,4 +112,5 @@ Function SpawnOne(Form akSpawn, SandboxRoom:ArenaZoneScript akZone)
 	Else
 		SBR_Main.Track(spawned)
 	EndIf
+	spawned.Enable()
 EndFunction
