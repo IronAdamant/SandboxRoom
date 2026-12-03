@@ -54,7 +54,9 @@ def main():
     ap.add_argument('scripts', nargs='*', help='script names with ":" namespaces; default: all of source/User')
     a = ap.parse_args()
     for name in a.scripts or all_scripts():
-        print('compiled', compile_script(Path(a.game), name, a.debug, not a.no_install).relative_to(REPO))
+        # the debug recorder (Sandbox Room - Debug.esp, not released) is nothing but its log: always a debug build
+        debug = a.debug or name.startswith('SandboxRoomDebug:')
+        print('compiled', compile_script(Path(a.game), name, debug, not a.no_install).relative_to(REPO))
 
 
 if __name__ == '__main__':

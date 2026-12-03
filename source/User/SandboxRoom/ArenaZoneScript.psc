@@ -326,11 +326,28 @@ Function Track(ObjectReference akRef)
 	EndIf
 	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": tracking " + akRef + ", player inside = " + inside)
 	If a
+		; round 10 test: 10 assaultrons (and 10 raiders) still fought each other with matching factions: spawns
+		; crowded round a few spawn points hit each other aiming at the player, and the game turns an ally on one
+		; that keeps hitting it
+		a.IgnoreFriendlyHits(true)
 		a.EnableAI(Awake())
 		If peaceful
 			MakePeaceful(a, spawned.Length - 1)
 		EndIf
 	EndIf
+EndFunction
+
+; For the debug recorder (Sandbox Room - Debug.esp, SandboxRoomDebug:SpawnLogScript): read only.
+ObjectReference[] Function GetSpawned()
+	Return spawned
+EndFunction
+
+bool Function IsPlayerInside()
+	Return inside
+EndFunction
+
+bool Function IsPeaceful()
+	Return peaceful
 EndFunction
 
 Function Forget(int aiIndex)

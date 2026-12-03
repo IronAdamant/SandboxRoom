@@ -1980,11 +1980,16 @@ def glass_statics(s: Spec):
 # wall piece for its collision), one each side of the wall line. The front door's is three cells wide (the door's
 # leaves slide 106 each way, into it: the vanilla door's slid out past the kit's wall into the glass); the glass and
 # columns of its side cells stay, inside it (the panes' collision). The door from the room's is one cell, its
-# opening on the inside only. The doors: SBR_IslandDoor and SBR_IslandLoadDoor, the vanilla ones with Door.nif.
+# opening on the inside only. Round 11: the vanilla door's Open animation never played on the island (its own mesh or
+# ours) and the leaves clipped in the opening, so the front door is two leaves (SBR_IslandDoorLeaf, an activator with
+# DoorLeaf.nif) standing just out from the block's outer face, slid along it by SlidingDoorScript (TranslateTo); the
+# load door back to the room (it never opens) is the vanilla one with LoadDoor.nif, its leaves on the inner face.
 DOOR_BLOCKS = {name: (-128, -128, 0, -92, 128, 256) for name in
                ('DoorFrame', 'DoorFrameEnds', 'DoorWallEnds', 'DoorWallEndNeg', 'DoorWallEndPos')}
-ISLAND_DOORS = {'SBR_IslandDoor': '@HitDoorLg01', 'SBR_IslandLoadDoor': '@HitDoorLg01Load'}
-DOOR_MODEL_BOUNDS = (-112, -8, 0, 112, 8, 182)
+LEAF_BOUNDS = (-122, 0, 0, 0, 8, 190)            # DoorLeaf.nif (island_meshes.py LEAF_W, LEAF_T, LEAF_TOP)
+LOAD_DOOR_BOUNDS = (-122, -8, 0, 122, 45, 190)   # LoadDoor.nif, with the vanilla collision behind the leaves
+LEAF_OUT = 37                                    # a leaf's back: 1 off the block's face (36 from the wall line)
+LEAF_SLIDE = -124                                # the left leaf's slide when open (the right one's: the opposite)
 
 
 def door_statics(s: Spec):
@@ -1995,11 +2000,26 @@ def door_statics(s: Spec):
         s.op('set', edid, r'Model\MODL', f'SandboxRoom\\Island\\{name}.nif')
         for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), bounds):
             s.op('set', edid, f'OBND\\{axis}', v)
-    for edid, vanilla in ISLAND_DOORS.items():
-        s.op('copy', vanilla, edid)
-        s.op('set', edid, r'Model\MODL', 'SandboxRoom\\Island\\Door.nif')
-        for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), DOOR_MODEL_BOUNDS):
-            s.op('set', edid, f'OBND\\{axis}', v)
+    s.op('copy', '@HitDoorLg01Load', 'SBR_IslandLoadDoor')
+    s.op('set', 'SBR_IslandLoadDoor', r'Model\MODL', 'SandboxRoom\\Island\\LoadDoor.nif')
+    for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), LOAD_DOOR_BOUNDS):
+        s.op('set', 'SBR_IslandLoadDoor', f'OBND\\{axis}', v)
+    s.op('new', 'ACTI', 'SBR_IslandDoorLeaf')
+    s.op('set', 'SBR_IslandDoorLeaf', r'Model\MODL', 'SandboxRoom\\Island\\DoorLeaf.nif')
+    for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), LEAF_BOUNDS):
+        s.op('set', 'SBR_IslandDoorLeaf', f'OBND\\{axis}', v)
+
+
+def front_door(s: Spec):
+    """The front door's two leaves, closed, on the doorway block's outer (south) face, meeting at the door's middle:
+    the left one turned 0 (it lies -x of its origin), the right one 180; SlidingDoorScript on the left one moves both."""
+    out = BY0 - LEAF_OUT
+    s.ref('SBR_IslandDoorLeafL', '@SBR_IslandDoorLeaf', BUILDING_DOOR_X, out - 8, rz=0, persistent=True, opts=SWAP)
+    s.ref('SBR_IslandDoorLeafR', '@SBR_IslandDoorLeaf', BUILDING_DOOR_X, out, rz=180, persistent=True, opts=SWAP)
+    sc = 'SandboxRoom:SlidingDoorScript'
+    s.op('script', 'SBR_IslandDoorLeafL', sc)
+    s.op('prop', 'SBR_IslandDoorLeafL', sc, 'Partner', 'Object', '@SBR_IslandDoorLeafR')
+    s.op('prop', 'SBR_IslandDoorLeafL', sc, 'SlideX', 'Float', LEAF_SLIDE)
 
 
 def doorway_blocks(s: Spec, prefix: str, x0: int, y0: int):
@@ -2096,7 +2116,7 @@ def island_building(s: Spec):
     glass_statics(s)
     door_statics(s)
     glass_walls(s, 'SBR_IslBld', BX0, BX1, BY0, BY1)
-    door(s, 'SBR_IslandBuildingDoor', BUILDING_DOOR_X, BY0, along_x=True, base='@SBR_IslandDoor')
+    front_door(s)
     if NAVCUT:
         # a wall over the doorway while the navmesh is generated: the island's enemies cannot path into the building
         s.ref('SBR_NavCut_Isl', '@HitLgRmMid02Wall01', BUILDING_DOOR_X, BY0 - G // 2, rz=90)

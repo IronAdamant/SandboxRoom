@@ -284,15 +284,16 @@ def make_half_block(template: bytes, kind: str, opening: bool, cap_neg: bool, ca
     return splice(nif, d, {face: shape_bytes(d, start, end, verts, tris, nv, nt, 20, 0x0001b00000430205)})
 
 
-# The door: the vanilla one's four leaves (two a side, front and back; each with its collision, slid by the Open
-# and Close sequences), each a new closed slab filling its share of the opening and reaching 4 into the jambs and
-# 2 into the head (no gap round the edges); the slides go on to just inside the jambs (106, the vanilla 94).
-# leaf node -> (closed node x, x0, x1 relative to the node, y0, y1): the front pair overlaps in the middle, the
-# back pair too, each pair one inside the other's thickness there
-LEAVES = {'Door02': (20, -132, -2, 0.5, 8), 'Door01': (12, 2, 100, 1, 6.5),
-          'Door03': (-12, -100, -2, -6.5, -1), 'Door04': (-20, 2, 132, -8, -0.5)}
-LEAF_TOP, SLIDE, VANILLA_SLIDE = OPEN_TOP + 2, 106, 94
-DOOR_BOUNDS = (-112, -8, 0, 112, 8, LEAF_TOP)
+# The doors (round 11: the vanilla door's Open and Close sequences never played on the island, in its own mesh or
+# this one, while the same door works in the room; and the leaves clipped in the opening: "push the doors stick
+# out"): leaves standing out from the block's face, slid along it by a script (SlidingDoorScript, TranslateTo) instead
+# of an animation. A leaf is the vanilla door with only its leaf node Door02 (its collision: x -120..-2, y 0..8,
+# z 0..172 from the node, keyframed, so it moves with the reference) and a new closed slab over it; no controller.
+# The load door back to the room (it never opens) is the same with Door04 too, the pair side by side, closed.
+# model name -> {leaf node: (x0, x1, y0, y1) from the node, which goes to 0}
+LEAF_W, LEAF_T, LEAF_TOP = 122, 8, OPEN_TOP + 10   # past the opening's sides (108 from the middle) and top
+DOOR_MODELS = {'DoorLeaf': {'Door02': (-LEAF_W, 0, 0, LEAF_T)},
+               'LoadDoor': {'Door02': (-LEAF_W, 0, 37, 37 + LEAF_T), 'Door04': (0, LEAF_W, 37, 37 + LEAF_T)}}
 
 
 def leaf_quads(x0, x1, y0, y1) -> list:
@@ -308,45 +309,28 @@ def leaf_uv(corner, n) -> tuple:
     return 0.0, 0.125
 
 
-def restretch_keys(d: bytearray, start: int) -> None:
-    """A leaf's slide (NiTransformData, linear x keys from closed to open or back): the open end moved from the
-    vanilla 94 to SLIDE, the easing kept."""
-    assert struct.unpack_from('<I', d, start)[0] == 0, 'expected no rotation keys'
-    count, kind = struct.unpack_from('<II', d, start + 4)
-    assert kind == 1, kind
-    keys = [start + 12 + 16 * k for k in range(count)]
-    xs = [struct.unpack_from('<f', d, k + 4)[0] for k in keys]
-    if abs(abs(xs[-1]) - VANILLA_SLIDE) < 0.01:
-        closed, far = xs[0], xs[-1]
-    else:
-        closed, far = xs[-1], xs[0]
-    assert abs(abs(far) - VANILLA_SLIDE) < 0.01, xs
-    new_far = SLIDE if far > 0 else -SLIDE
-    for k, x in zip(keys, xs):
-        struct.pack_into('<f', d, k + 4, closed + (x - closed) * (new_far - closed) / (far - closed))
-
-
-def make_door(template: bytes, ack) -> bytes:
+def make_door_model(template: bytes, leaves: dict, ack) -> bytes:
     nif = ack.Nif(template)
     d = bytearray(nif.data)
     ranges = list(nif.block_ranges())
-    blocks = {}
-    seen = set()
+    root = ranges[0][2]
+    struct.pack_into('<i', d, root + 12, -1)  # no controller manager: nothing animates
+    names = {}
     for i, typ, start, end in ranges:
-        if typ == 'NiTransformData':
-            restretch_keys(d, start)
-        if typ != 'NiNode' or i == 0:
-            continue
-        name = nif.strings[struct.unpack_from('<i', d, start)[0]]
-        node_x, x0, x1, y0, y1 = LEAVES[name]
-        seen.add(name)
-        assert abs(struct.unpack_from('<f', d, start + 16)[0] - node_x) < 0.01
-        children = struct.unpack_from('<5i', d, start + 76)
-        struct.pack_into('<5i', d, start + 76, children[0], -1, -1, -1, -1)
-        _, ctyp, cs, ce = ranges[children[0]]
+        if typ == 'NiNode' and i:
+            names[nif.strings[struct.unpack_from('<i', d, start)[0]]] = (i, start)
+    children = struct.unpack_from('<I4i', d, root + 76)
+    assert children[0] == 4 and set(children[1:]) == {i for i, _ in names.values()}, children
+    struct.pack_into('<4i', d, root + 80, *[c if any(names[n][0] == c for n in leaves) else -1 for c in children[1:]])
+    blocks = {}
+    for name, (x0, x1, y0, y1) in leaves.items():
+        i, start = names[name]
+        struct.pack_into('<f', d, start + 16, 0.0)  # the node at the model's origin (the vanilla had it slid)
+        kids = struct.unpack_from('<5i', d, start + 76)
+        struct.pack_into('<5i', d, start + 76, kids[0], -1, -1, -1, -1)
+        _, _, cs, ce = ranges[kids[0]]
         verts, tris, nv, nt = box_shape_data(leaf_quads(x0, x1, y0, y1), leaf_uv, colour=True)
-        blocks[children[0]] = shape_bytes(d, cs, ce, verts, tris, nv, nt, 24, 0x0003b00005430206)
-    assert seen == set(LEAVES), seen
+        blocks[kids[0]] = shape_bytes(d, cs, ce, verts, tris, nv, nt, 24, 0x0003b00005430206)
     return splice(nif, d, blocks)
 
 
@@ -406,7 +390,8 @@ def build(ack_dir: str, game: Path) -> list[Path]:
     for name, (kind, opening, cap_neg, cap_pos) in HALF_BLOCKS.items():
         t = frame_t if kind == 'frame' else box_t
         (meshes / f'{name}.nif').write_bytes(make_half_block(t, kind, opening, cap_neg, cap_pos, ack_nif))
-    (meshes / 'Door.nif').write_bytes(make_door(door_t, ack_nif))
+    for name, leaves in DOOR_MODELS.items():
+        (meshes / f'{name}.nif').write_bytes(make_door_model(door_t, leaves, ack_nif))
     return [meshes, mats]
 
 
@@ -424,7 +409,7 @@ def main():
     ap.add_argument('--game', default='D:/Steam/steamapps/common/Fallout 4')
     a = ap.parse_args()
     install(build(a.ack, Path(a.game)), Path(a.game))
-    print(f'{len(PIECES)} glass models, the sign box, {len(HALF_BLOCKS)} doorway half blocks and the door made '
+    print(f'{len(PIECES)} glass models, the sign box, {len(HALF_BLOCKS)} doorway half blocks and the doors made '
           'and installed')
 
 
