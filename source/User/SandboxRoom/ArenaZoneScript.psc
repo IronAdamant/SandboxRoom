@@ -499,11 +499,17 @@ Event OnHit(ObjectReference akTarget, ObjectReference akAggressor, Form akSource
 EndEvent
 
 Function SetAI(bool abOn)
+	; EnableAI waits for the game (about a frame) each time: called in turn, 20 spawns froze one by one over a
+	; second or so (round 11: "a bit of a delay" in the arena, which had 20 to the island's 10). Sent without waiting,
+	; all of them in the same moment.
+	Var[] args = new Var[2]
+	args[0] = abOn
+	args[1] = false
 	int i = 0
 	While spawned && i < spawned.Length
 		Actor a = spawned[i] as Actor
 		If a && !a.IsDead()
-			a.EnableAI(abOn)
+			a.CallFunctionNoWait("EnableAI", args)
 		EndIf
 		i += 1
 	EndWhile
