@@ -1667,8 +1667,10 @@ GLASS_TOP = ROOF_Z - 2                      # the roof panes, just under where t
 # building's corners, at under half its size for the railings (the high-tech columns tried first were rusty)
 POST = '@InsBioChamberIncompletePost01'
 RAIL_POST_SCALE, RAIL_POST_Z = 0.45, 7
-RAIL_LIFT = 10                              # round 4: the posts and glass sank into the edge trim's lip: on top of it
-RAIL_OUT = 144                              # the rail line: the middle of the deck edge trim, past the cell's edge
+RAIL_LIFT = 0                               # round 4 had them 10 up, on the edge trim's lip
+# the rail line: on the floor just inside the deck's edge trim (round 6: on the trim, the trim showed through the
+# glass from inside)
+RAIL_OUT = G // 2 - 16
 # Hills (round 3: "vary the terrain so it's not completely flat, just enough to test"): gentle swells over the flat
 # top, only ever up (the sea is at 0), (amplitude, wavelength x, wavelength y, phase x, phase y); flat around the
 # building, the tower and the stand-in shacks, and towards the beach.
@@ -2043,7 +2045,7 @@ def island_building(s: Spec):
             if not (BX0 < x + dx * G < BX1 and BY0 < y + dy * G < BY1)]
     # around the hole, except its south side, where the stairs come up; its railing on the roof's side of the edge
     # (round 4: on the trim, it stood in the top of the stairs)
-    edge += [((x, y), 'E', G // 2 - 16) for x, y in roof if hx0 - G < x < hx0 and hy0 < y < hy1]
+    edge += [((x, y), 'E') for x, y in roof if hx0 - G < x < hx0 and hy0 < y < hy1]
     for k, (x, y) in enumerate(roof):
         s.ref(f'SBR_IslRoofGlass_{k}', '@SBR_GlassRoof', x, y, GLASS_TOP, ry=90)
     deck(s, 'SBR_IslRoof', [], ROOF_Z, edge, glass=True)
@@ -2209,12 +2211,23 @@ def island(s: Spec):
     freeze_button(s, 'SBR_IslandButton', zone, 0, 0, ROOF_Z,
                   [(270, tx, L + 256, tx, L + 64 + 3, 'N'), (90, tx, L - 256, tx, L - 64 - 3, 'S')])
     # round 5 ("still invisible in the middle, the top wall"): the sign is two one-sided panels back to back, open at
-    # its ends and top: Institute posts close them, two upright at each end (60 wide at scale 2, side by side: the
-    # sign's 134 thickness) and two lying along the top
-    for k, (dx, dy) in enumerate([(-1, -1), (-1, 1), (1, -1), (1, 1)]):
-        s.ref(f'SBR_IslandButtonEnd_{k}', POST, tx + dx * 256, L + dy * 35, ROOF_Z + 32, opts='scale=2')
-    for k, dy in enumerate((-1, 1)):
-        s.ref(f'SBR_IslandButtonTop_{k}', POST, tx + 224, L + dy * 35, ROOF_Z + 512, ry=90, opts='scale=2')
+    # its ends and top. Its ends: the kit's rounded outer corner blocks, as divider() closes a wall's open end, at the
+    # panels' scale (round 6: "the rounded thin cover")
+    for name, x, y, rz in (('WN', tx - 512, L + 256, 180), ('WS', tx - 512, L - 256, 90),
+                           ('EN', tx + 512, L + 256, 270), ('ES', tx + 512, L - 256, 0)):
+        s.ref(f'SBR_IslandButtonEnd{name}', '@HitLgRmMid02CorOut01', x, y, ROOF_Z, rz=rz, opts=SWAP + ' scale=2')
+    # its top (round 6: "the same one but for the top"): the same rounded block laid along it, one each side of the
+    # middle, at scale 2.5 (80 square, 640 long: over the panels and the end blocks' tops), the round edge up and out
+    # (the game turns a reference about z first, then y: ry 90 lays the block's height along -x and turns its +x
+    # up; the block bulges towards its +x -y, so rz 270 or 0 first makes that up and out, to +y or -y)
+    for k, (y, rz) in enumerate([(L + 320, 270), (L - 320, 0)]):
+        s.ref(f'SBR_IslandButtonTop_{k}', '@HitLgRmMid02CorOut01', tx + 320, y, ROOF_Z + 832, ry=90, rz=rz,
+              opts=SWAP + ' scale=2.5')
+    # the cap is a shell, open at its two ends: a plate of floor slab stood up just inside each (ry 90: the slab's
+    # face turns to x, 8 deep along +x from the origin); two 64 squares side by side, a little inside the ends
+    for k, (x, dy) in enumerate([(tx - 311, -1), (tx - 311, 1), (tx + 302, -1), (tx + 302, 1)]):
+        s.ref(f'SBR_IslandButtonTopEnd_{k}', FLOOR_BASE, x, L + dy * 32, ROOF_Z + 512 + 32, ry=90,
+              opts=SWAP + ' scale=0.25')
     zone_props(s, zone, 'island', [f'SBR_IslandSpawn{k}' for k in range(len(ISLAND_SPAWNS))], 'SBR_IslandButton')
     island_doors(s)
     s.outdoors, s.z0 = False, 0
