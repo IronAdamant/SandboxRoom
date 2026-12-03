@@ -315,20 +315,25 @@ Function Track(ObjectReference akRef)
 		masks2 = new int[0]
 		aggro = new float[0]
 	EndIf
+	; Its factions and aggression first, and only then into the lists, all at once (no call out between the Adds, so
+	; nothing else runs in this script in between). Round 11 log: noting the factions (a check per team faction)
+	; took a moment with the spawn already listed; the player walking in then (Enter, SetPeace, MakeHostile) found
+	; it with no factions and gave it HostileFaction, and its own kind fought it.
+	Actor a = akRef as Actor
+	int[] m = new int[3]
+	float ag = 0.0
+	If a
+		ag = a.GetValue(Aggression)
+		m = FactionMasks(a, ag)
+	EndIf
 	If spawned.Length >= 120
 		Forget(0)  ; Papyrus arrays stop at 128: forget the oldest (it stays in the world)
 	EndIf
-	Actor a = akRef as Actor
 	spawned.Add(akRef)
-	masks0.Add(0)
-	masks1.Add(0)
-	masks2.Add(0)
-	If a
-		aggro.Add(a.GetValue(Aggression))
-		RememberFactions(a, spawned.Length - 1)
-	Else
-		aggro.Add(0.0)
-	EndIf
+	masks0.Add(m[0])
+	masks1.Add(m[1])
+	masks2.Add(m[2])
+	aggro.Add(ag)
 	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": tracking " + akRef + ", player inside = " + inside)
 	If a
 		; round 10/11 tests: spawns of one faction (RobotFaction is its own friend) fought each other: crowded round
@@ -388,28 +393,16 @@ bool Function HasBit(int aiIndex, int aiFaction)
 	Return (MaskOf(aiIndex, aiFaction) / Pow2(aiFaction % 31)) % 2 == 1
 EndFunction
 
-Function SetBit(int aiIndex, int aiFaction)
-	If HasBit(aiIndex, aiFaction)
-		Return
-	EndIf
-	int add = Pow2(aiFaction % 31)
-	If aiFaction < 31
-		masks0[aiIndex] = masks0[aiIndex] + add
-	ElseIf aiFaction < 62
-		masks1[aiIndex] = masks1[aiIndex] + add
-	Else
-		masks2[aiIndex] = masks2[aiIndex] + add
-	EndIf
-EndFunction
-
-Function RememberFactions(Actor akActor, int aiIndex)
+; A spawn's memberships of TeamFactions as bits: [0] factions 0-30, [1] 31-61, [2] 62-92.
+int[] Function FactionMasks(Actor akActor, float afAggression)
+	int[] m = new int[3]
 	int n = TeamFactions.GetSize()
 	int f = 0
 	string found = ""
 	While f < n && f < 31 * MaskInts
 		Faction fac = TeamFactions.GetAt(f) as Faction
 		If fac && akActor.IsInFaction(fac)
-			SetBit(aiIndex, f)
+			m[f / 31] = m[f / 31] + Pow2(f % 31)
 			found += " " + fac
 		EndIf
 		f += 1
@@ -417,7 +410,8 @@ Function RememberFactions(Actor akActor, int aiIndex)
 	If found == ""
 		found = " none of the team factions (HostileFaction in the zone)"
 	EndIf
-	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": spawn " + aiIndex + " " + akActor + " factions:" + found + ", aggression " + aggro[aiIndex])
+	Debug.Trace(self + " SandboxRoom zone " + ZoneName + ": " + akActor + " factions:" + found + ", aggression " + afAggression)
+	Return m
 EndFunction
 
 ; Peace (player out of the zone) or war (player in it) for every spawn still standing.
