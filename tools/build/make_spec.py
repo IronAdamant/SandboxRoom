@@ -1996,6 +1996,25 @@ def glass_walls(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
         s.ref(f'{prefix}Corner{k}', POST, x, y, 32, opts='scale=2')
 
 
+BAND = 64  # the white band's height, under the roof's edge
+
+
+def glass_band(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
+    """Round 7 ("I still see the glitch in the inside"): the roof's edge trim stands just outside the glass, and
+    from inside its back showed over the top of the glass walls. A white band hides it: the Institute wall piece at
+    a quarter of its size (a 64 square, its face 8 thick at the cell's -X edge, facing +X) all round the walls'
+    tops, just inside the glass and the columns, its top at the roof."""
+    k = 0
+    for side, (nx, ny), rz in (('S', (0, 1), 270), ('N', (0, -1), 90), ('W', (1, 0), 0), ('E', (-1, 0), 180)):
+        line = {'S': y0, 'N': y1, 'W': x0, 'E': x1}[side]
+        along = range(x0 + BAND // 2, x1, BAND) if side in 'NS' else range(y0 + BAND // 2, y1, BAND)
+        for a in along:
+            # the plate is local x -32..-24 at this scale: its face 16 in from the glass (the columns are 15 each side)
+            x, y = (a, line + ny * 40) if side in 'NS' else (line + nx * 40, a)
+            s.ref(f'{prefix}_{k}', '@HitLgRmMid02Wall01', x, y, ROOF_Z - BAND, rz=rz, opts=SWAP + ' scale=0.25')
+            k += 1
+
+
 def glass_foot(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
     """A ring of floor slabs one cell wide around x0..x1, y0..y1, its top flush with the building's floor."""
     ring = [(x, y) for x in range(x0 - G // 2, x1 + G, G) for y in range(y0 - G // 2, y1 + G, G)
@@ -2062,6 +2081,7 @@ def island_building(s: Spec):
         s.ref(f'SBR_IslDoorLight_{k}', '@SBR_Light20', x, y - out - 60, z - 20,
               opts=f'radius={DOOR_LIGHT_RADIUS}')
     glass_foot(s, 'SBR_IslBldFoot', BX0, BX1, BY0, BY1)
+    glass_band(s, 'SBR_IslBldBand', BX0, BX1, BY0, BY1)
     time_terminal(s)
 
 

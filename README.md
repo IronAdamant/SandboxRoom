@@ -74,7 +74,7 @@ ceiling lights.
   BldGlassTransExt02.nif resized, its Havok compressed-mesh collision included (bounding boxes and the vertex
   codec scaled), with a copy of the game's clean window glass material; Institute posts
   (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. A ring of
-  floor slabs outside the glass walls (`glass_foot`). Two wall lights outside the front door, always at 20%
+  floor slabs outside the glass walls (`glass_foot`); a white band inside the walls' tops hides the roof's edge trim (`glass_band`). Two wall lights outside the front door, always at 20%
   (`DOOR_LIGHTS`), otherwise none: the sun comes in. The island's zone is everything outside the building (an inverted box), so
   spawns freeze while you are inside. With the safety net on, going down in the building brings the player to
   `SBR_IslandEntryMarker` by the door (SafetyNetScript), not the room.
