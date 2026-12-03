@@ -46,7 +46,7 @@ Console alternative: [font=Courier New]coc SandboxRoom[/font] (no return point t
 [*]Pick a group (Humans, Synths and Robots, Super Mutants, Creatures, Legendaries), pick an enemy, then [i](new in 1.3)[/i] its weapons if it carries any - [b]Mixed weapons, Ranged only or Melee only[/b] - and how many: 1, 2, 5 or 10. Each lands at a random spot in the arena.
 [*]A large open space with rocks, mounds and dead trees - no buildings - and railed balconies at two heights to shoot from.
 [*][b]Enemies stay frozen while you are outside the arena and wake up the moment you walk in[/b] - and freeze again when you leave. They can't follow you out of the arena: step back into the lobby to catch your breath.
-[*][b]Rounds[/b] [i](new in 1.1)[/i]: [b]you can't die in the arena[/b]. Going down ends the round: the enemies still standing freeze, healed, back at their spawn points, and you are healed. Once you are up, a message tells you which knockout it was and how long you lasted, and the next round starts 13 seconds later. Walk out into the lobby to stop.
+[*][b]Rounds[/b] [i](new in 1.1)[/i]: [b]you can't die in the arena[/b]. Going down ends the round: the enemies still standing freeze, healed, back at their spawn points, and you are healed. Once you are up, the next round starts 13 seconds later. Walk out into the lobby to stop.
 [*][b]Freeze button[/b] [i](new in 1.3)[/i]: the big red sign on the wall facing the doors. Shoot it (or use it) to freeze the enemies where they stand; it then reads UNFREEZE, and wakes them again.
 [*][b]Out of the arena, they are not enemies[/b] [i](new in 1.3)[/i]: walk out and the frozen spawns stop counting as hostile, so crafting stations, waiting and sleeping work right next door. You can still shoot them, with no crime and no companion disapproval.
 [*]"Kill everything spawned" and "Remove everything spawned" clean up.
@@ -158,9 +158,12 @@ Turn the safety net off (holotape), teleport out, and use "Remove everything spa
 [*]Enemies you spawn in the arena stay until you kill or remove them.
 [/list]
 
+[size=4][b]How it was made[/b][/size]
+Sandbox Room is built with [url=https://github.com/IronAdamant/AgentCreationKit]AgentCreationKit[/url], my free, open-source toolkit that lets an AI coding agent (Claude Code) work the same tools a modder uses: it builds the plugin with FO4Edit, generates the navmesh in the Creation Kit, makes the custom door and sign models, compiles the scripts and packs the PC and Xbox archives. I test every release in game, and a separate test-only plugin logs what the spawns do, which is how bugs like the arena infighting get found. If you make mods yourself, it's on GitHub.
+
 [size=4][b]Credits[/b][/size]
 [list]
 [*]Bethesda - Fallout 4 and the Creation Kit.
 [*]The xEdit (FO4Edit) team.
-[*]Built with the help of Claude (Anthropic) - the layout, scripts and build tools were made together over a lot of in-game testing.
+[*]Built with the help of Claude (Anthropic), using [url=https://github.com/IronAdamant/AgentCreationKit]AgentCreationKit[/url] - the layout, scripts and build tools were made together over a lot of in-game testing.
 [/list]
