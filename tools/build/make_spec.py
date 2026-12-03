@@ -774,7 +774,8 @@ def room_light(s: Spec, edid: str, x: int, y: int, z: int, radius: int, markers:
               opts=f'radius={radius} parent={light_marker(level, markers)}')
 
 
-EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}  # turns a deck edge piece (made for the cell's south edge)
+EDGE_RZ = {'S': 0, 'W': 90, 'N': 180, 'E': 270}
+CORNER_RZ = {'SW': 0, 'NW': 90, 'NE': 180, 'SE': 270}  # turns an outer corner piece (made for the cell's south-west)  # turns a deck edge piece (made for the cell's south edge)
 
 
 def deck(s: Spec, prefix: str, cells: list, z: int, rails: list, glass: bool = False):
@@ -1667,6 +1668,7 @@ GLASS_TOP = ROOF_Z - 2                      # the roof panes, just under where t
 # building's corners, at under half its size for the railings (the high-tech columns tried first were rusty)
 POST = '@InsBioChamberIncompletePost01'
 RAIL_POST_SCALE, RAIL_POST_Z = 0.45, 7
+RAIL_LIFT = 10                              # round 4: the posts and glass sank into the edge trim's lip: on top of it
 RAIL_OUT = 144                              # the rail line: the middle of the deck edge trim, past the cell's edge
 # Hills (round 3: "vary the terrain so it's not completely flat, just enough to test"): gentle swells over the flat
 # top, only ever up (the sea is at 0), (amplitude, wavelength x, wavelength y, phase x, phase y); flat around the
@@ -1675,11 +1677,12 @@ HILL_WAVES = [(55, 2900, 3300, 0.4, 1.9), (35, 1700, 2100, 2.2, 0.7), (20, 1000,
 HILL_SHORE = (1200, 350)                    # full height up to this far inside the shore radius, none from here
 # Round 4 ("some buildings clip the ground, gaps under rocks"): the ground is flat under every prop but the trees,
 # at the hills' height at its middle (in steps of 8, the landscape's own): (margin, ramp) by editor ID prefix, as
-# flat_pads takes them. The buildings stand PROP_LIFT over it (their floors met the ground: grass through them).
+# flat_pads takes them. On it: the shacks PROP_LIFT over it (round 3: grass through their floors; round 4, 8 over:
+# they floated), everything else PROP_SINK into it (round 4: gaps under the barricades and platforms).
 PROP_PADS = {'ShackMetalPrefabCompleteLg': (500, 450), 'ShackMetalPrefabCompleteSm': (380, 400),
              'BOSBarricadeWallPlatform': (420, 400), 'BarricadeWall': (320, 350), 'BOSBarricadePlatform': (480, 400),
              'Rock': (260, 350), 'QryMound': (420, 400)}
-PROP_LIFT = 8
+PROP_LIFT, PROP_SINK = 2, 6
 ISLAND_ENTRY = (BX0 + 160, ISLAND_DOOR_Y)   # the safety net's arrival point on the island: inside, by the door
 # The Time terminal (round 3, in the Lighting terminal's place: west wall, by the door from the room): any hour,
 # grouped in four menus; IslandScript keeps the clock at it
@@ -1991,7 +1994,7 @@ def glass_rails(s: Spec, prefix: str, rails: list, z: int):
         dx, dy = INWARD[side]
         out = out[0] if out else RAIL_OUT
         cx, cy = x + dx * out, y + dy * out
-        s.ref(f'{prefix}Glass_{k}', '@SBR_GlassRail', cx, cy, z, rz=90 if side in 'NS' else 0)
+        s.ref(f'{prefix}Glass_{k}', '@SBR_GlassRail', cx, cy, z + RAIL_LIFT, rz=90 if side in 'NS' else 0)
         ax, ay = abs(dy), abs(dx)  # along the railing
         for t in (-1, 1):
             posts[(cx + t * ax * G // 2, cy + t * ay * G // 2)] = None
@@ -2003,7 +2006,7 @@ def glass_rails(s: Spec, prefix: str, rails: list, z: int):
     if z < ROOF_Z:
         posts = [(x, y) for x, y in posts if min(abs(x - BX0), abs(x - BX1), abs(y - BY0), abs(y - BY1)) > 30]
     for k, (x, y) in enumerate(sorted(posts)):
-        s.ref(f'{prefix}Post_{k}', POST, x, y, z + RAIL_POST_Z, opts=f'scale={RAIL_POST_SCALE}')
+        s.ref(f'{prefix}Post_{k}', POST, x, y, z + RAIL_LIFT + RAIL_POST_Z, opts=f'scale={RAIL_POST_SCALE}')
 
 
 def island_building(s: Spec):
@@ -2078,6 +2081,12 @@ def island_tower(s: Spec, tx: int, ty: int):
     edge = [((x, y), side) for x, y in roof for side, (dx, dy) in INWARD.items()
             if not (tx - h < x + dx * G < tx + h and ty - h < y + dy * G < ty + h)]
     deck(s, 'SBR_IslTowerRoof', roof, ROOF_Z, edge)
+    # round 4: the roof's corners were open (the edge trims and railings end short of them, and the walls' corner
+    # columns are hollow on top): the kit's rounded outer corners of both
+    for name, (x, y) in {'SW': (tx - h + G // 2, ty - h + G // 2), 'SE': (tx + h - G // 2, ty - h + G // 2),
+                         'NE': (tx + h - G // 2, ty + h - G // 2), 'NW': (tx - h + G // 2, ty + h - G // 2)}.items():
+        for piece in ('HitFloorEdgeCorOut01', 'HitFloorRailCorOut01'):
+            s.ref(f'SBR_IslTowerRoof{piece[8:12]}Cor{name}', '@' + piece, x, y, ROOF_Z, rz=CORNER_RZ[name], opts=SWAP)
 
 
 def weather_terminal(s: Spec, x: int, y: int):
@@ -2167,7 +2176,8 @@ def island(s: Spec):
         # (the lowest ground under them, should it not reach), a little over it
         sunk = base.startswith(('Tree', 'Rock', 'Qry'))
         s.ref(f'SBR_IslProp_{k}', '@' + base, x, y,
-              z + (ground_z(x, y) - 8 if sunk else ground_z(x, y, 160) + PROP_LIFT), rz=rz)
+              z + (ground_z(x, y) - 8 if sunk else ground_z(x, y, 160) +
+                   (PROP_LIFT if base.startswith('Shack') else -PROP_SINK)), rz=rz)
     zone, zs = 'SBR_IslandZone', 'SandboxRoom:ArenaZoneScript'
     s.op('remove', zone, 'VMAD')
     s.op('script', zone, zs)
