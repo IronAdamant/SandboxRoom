@@ -80,7 +80,7 @@ ceiling lights.
   `SBR_IslandEntryMarker` by the door (SafetyNetScript), not the room.
 - Cover: empty shacks, barricades, maples and rocks (on their flat pads, by `ground_z`; the shacks and barricades
   `PROP_LIFT` over the ground). The freeze button stands
-  on a small two-storey Institute tower (walls finished inside and out; the sign's ends closed with the room's rounded corner pieces and a rounded cap of the same along its top) south of the building, a third of the way in from the southern headland
+  on a small two-storey Institute tower (walls finished inside and out; the sign a closed white box (`SignBox.nif`, made by `island_meshes.py` from the kit's wall piece; no collision, so shots reach the button panels inside)) south of the building, a third of the way in from the southern headland
   (`tower_centre`).
 - `SBR_Island` quest (IslandScript): on arrival time scale 1 and 15:00 (reset every ten minutes); on leaving, the
   time scale back and any forced weather released.

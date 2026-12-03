@@ -123,15 +123,96 @@ def make_model(template: bytes, name: str, width: float, height: float, bottom: 
     return bytes(d[:p]) + table + bytes(d[q:])
 
 
+# The freeze button's sign box (round 8: "make one yourself"): a closed box, white with the Institute swap, around
+# the button's two back-to-back wall panels, so no edge of them shows. Made from the kit's wall piece
+# (HitLgRmMid02Wall01.nif): its face shape (MetalPanelFull02, 4 vertices) becomes the box, the edge trim shape
+# and the collision are dropped (the panels inside keep theirs: shots go through the box to the button).
+BOX_NIF = r'Meshes\Interiors\HighTech\LgRooms\HitLgRmMid02Wall01.nif'
+BOX_HALF_X, BOX_HALF_Y, BOX_TOP = 260, 66, 516  # just past the panels: their ends at 256, faces at 64, top at 512
+BOX_STEP = 256  # the face texture repeats every 256 (u 0..1, v 0.125..0.875 down a 256 panel)
+
+
+def box_quads() -> list:
+    """(corner, U, V, normal) per quad: u runs along U, v along V, with U x V = -normal (the kit's texture
+    handedness); faces cut in 256 panels so each shows the texture once."""
+    hx, hy, top = BOX_HALF_X, BOX_HALF_Y, BOX_TOP
+    quads = []
+    rows = [(top, top / 2), (top / 2, top / 2)]  # (z of the panel's top, its height)
+    for n, start, u in (((0, 1, 0), (hx, hy), (-1, 0)), ((0, -1, 0), (-hx, -hy), (1, 0)),
+                        ((1, 0, 0), (hx, -hy), (0, 1)), ((-1, 0, 0), (-hx, hy), (0, -1))):
+        length = 2 * (hx if n[0] == 0 else hy)
+        pieces = [(k * length / 2, length / 2) for k in range(2)] if n[0] == 0 else [(0, length)]
+        for off, width in pieces:
+            for ztop, h in rows:
+                corner = (start[0] + u[0] * off, start[1] + u[1] * off, ztop)
+                quads.append((corner, (u[0] * width, u[1] * width, 0), (0, 0, -h), n))
+    for k in range(2):  # the top: u along +x, v along -y
+        quads.append(((-hx + k * hx, hy, top), (hx, 0, 0), (0, -2 * hy, 0), (0, 0, 1)))
+    return quads
+
+
+def box_shape_data() -> tuple[bytes, bytes, int, int]:
+    """Vertex data (the kit's 20-byte format: half position + bitangent x, half uv, byte normal + bitangent y,
+    byte tangent + bitangent z; its 'tangent' runs with v, 'bitangent' with u) and triangles."""
+    def b(c):
+        return int(round((c + 1) / 2 * 255))
+    verts, tris = bytearray(), bytearray()
+    quads = box_quads()
+    for k, (p, U, V, n) in enumerate(quads):
+        lu, lv = np.linalg.norm(U), np.linalg.norm(V)
+        bu, tv = np.array(U) / lu, np.array(V) / lv
+        u1, v1 = lu / BOX_STEP, 0.125 + 0.75 * lv / BOX_STEP
+        for (su, sv), (tu, tvv) in (((0, 0), (0, 0.125)), ((1, 0), (u1, 0.125)), ((1, 1), (u1, v1)), ((0, 1), (0, v1))):
+            pos = np.array(p) + su * np.array(U) + sv * np.array(V)
+            verts += np.array([*pos, bu[0]], dtype='<f2').tobytes()
+            verts += np.array([tu, tvv], dtype='<f2').tobytes()
+            verts += bytes([b(n[0]), b(n[1]), b(n[2]), b(bu[1]), b(tv[0]), b(tv[1]), b(tv[2]), b(bu[2])])
+        o = 4 * k
+        tris += struct.pack('<6H', o, o + 3, o + 2, o + 2, o + 1, o)  # front faces along the normal
+    return bytes(verts), bytes(tris), 4 * len(quads), 2 * len(quads)
+
+
+def make_box(template: bytes, ack) -> bytes:
+    nif = ack.Nif(template)
+    d = bytearray(nif.data)
+    ranges = list(nif.block_ranges())
+    types = [t for _, t, _, _ in ranges]
+    assert types == ['NiNode', 'BSXFlags', 'bhkNPCollisionObject', 'bhkPhysicsSystem', 'BSTriShape',
+                     'BSLightingShaderProperty', 'BSShaderTextureSet', 'BSTriShape', 'BSLightingShaderProperty',
+                     'BSShaderTextureSet'], types
+    root, bsx, face = ranges[0][2], ranges[1][2], ranges[7]
+    # the root: no collision, only the face shape (its children: the trim shape, 4, and the face, 7)
+    assert struct.unpack_from('<iI2i', d, root + 72) == (2, 2, 4, 7)
+    struct.pack_into('<iI2i', d, root + 72, -1, 2, -1, 7)
+    struct.pack_into('<I', d, bsx + 4, 0)  # no Havok
+    # the face shape, rewritten as the box
+    _, start, end = face[0], face[2], face[3]
+    p = start
+    _, ne = struct.unpack_from('<iI', d, p)
+    p += 8 + 4 * ne + 4 + 4 + 52 + 4
+    struct.pack_into('<4f', d, p, 0.0, 0.0, BOX_TOP / 2, float(np.linalg.norm([BOX_HALF_X, BOX_HALF_Y, BOX_TOP / 2])))
+    p += 16 + 12
+    desc, = struct.unpack_from('<Q', d, p)
+    assert desc == 0x0001b00000430205, hex(desc)
+    p += 8
+    verts, tris, nv, nt = box_shape_data()
+    shape = bytes(d[start:p]) + struct.pack('<IHI', nt, nv, len(verts) + len(tris)) + verts + tris
+    assert end - (p + 10 + 4 * 20 + 2 * 6) == 0, 'expected the face: 4 vertices, 2 triangles, nothing after'
+    sizes = nif.sizes_offset
+    struct.pack_into('<I', d, sizes + 4 * 7, len(shape))
+    return bytes(d[:start]) + shape + bytes(d[end:])
+
+
 def build(ack_dir: str, game: Path) -> list[Path]:
     sys.path.insert(0, ack_dir)
     import ack.nif as ack_nif
     from ack.archive import extract_general
     data = game / 'Data'
     with tempfile.TemporaryDirectory() as tmp:
-        extract_general(str(data / 'Fallout4 - Meshes.ba2'), [PANE_NIF], tmp)
+        extract_general(str(data / 'Fallout4 - Meshes.ba2'), [PANE_NIF, BOX_NIF], tmp)
         extract_general(str(data / 'Fallout4 - Materials.ba2'), [GLASS_BGEM], tmp)
         nif_t = Path(tmp, *PANE_NIF.split('\\')).read_bytes()
+        box_t = Path(tmp, *BOX_NIF.split('\\')).read_bytes()
         bgem_t = Path(tmp, *GLASS_BGEM.split('\\')).read_bytes()
     meshes, mats = OUT / 'Meshes' / FOLDER.replace('\\', '/'), OUT / 'Materials' / FOLDER.replace('\\', '/')
     for folder in (meshes, mats):
@@ -141,6 +222,7 @@ def build(ack_dir: str, game: Path) -> list[Path]:
     for name, (w, h, bottom) in PIECES.items():
         (meshes / f'{name}.nif').write_bytes(make_model(nif_t, name, w, h, bottom, ack_nif))
     (mats / 'Glass.BGEM').write_bytes(material(bgem_t))
+    (meshes / 'SignBox.nif').write_bytes(make_box(box_t, ack_nif))
     return [meshes, mats]
 
 
@@ -158,7 +240,7 @@ def main():
     ap.add_argument('--game', default='D:/Steam/steamapps/common/Fallout 4')
     a = ap.parse_args()
     install(build(a.ack, Path(a.game)), Path(a.game))
-    print(f'{len(PIECES)} glass models made and installed')
+    print(f'{len(PIECES)} glass models and the sign box made and installed')
 
 
 if __name__ == '__main__':
