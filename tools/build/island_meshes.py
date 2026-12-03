@@ -1,5 +1,6 @@
 """Make the island building's glass (1.3, test round 3: "transparent walls and roof, custom railings with metal on
 each side and glass in the middle") into data/, and install it into the game's Data folder. build.py runs it.
+Also the freeze sign's box (round 8) and the doorways' blocks and door (round 10), further down.
 
 Every piece is a copy of one vanilla glass pane, BldGlassTransExt02.nif: a 256 x 256 quad standing in the local
 Y-Z plane (y -128..128, z 0..256, facing +X), with collision (a Havok compressed mesh). A piece is that pane
@@ -151,25 +152,202 @@ def box_quads() -> list:
     return quads
 
 
-def box_shape_data() -> tuple[bytes, bytes, int, int]:
+def box_shape_data(quads=None, uv0=None, colour: bool = False) -> tuple[bytes, bytes, int, int]:
     """Vertex data (the kit's 20-byte format: half position + bitangent x, half uv, byte normal + bitangent y,
-    byte tangent + bitangent z; its 'tangent' runs with v, 'bitangent' with u) and triangles."""
+    byte tangent + bitangent z; its 'tangent' runs with v, 'bitangent' with u; colour: 4 more bytes, white, the
+    doors' 24-byte format) and triangles. uv0(corner, normal): the uv at a quad's corner (default: 0, 0.125)."""
     def b(c):
         return int(round((c + 1) / 2 * 255))
     verts, tris = bytearray(), bytearray()
-    quads = box_quads()
+    quads = box_quads() if quads is None else quads
     for k, (p, U, V, n) in enumerate(quads):
         lu, lv = np.linalg.norm(U), np.linalg.norm(V)
         bu, tv = np.array(U) / lu, np.array(V) / lv
-        u1, v1 = lu / BOX_STEP, 0.125 + 0.75 * lv / BOX_STEP
-        for (su, sv), (tu, tvv) in (((0, 0), (0, 0.125)), ((1, 0), (u1, 0.125)), ((1, 1), (u1, v1)), ((0, 1), (0, v1))):
+        u0, v0 = uv0(p, n) if uv0 else (0.0, 0.125)
+        u1, v1 = u0 + lu / BOX_STEP, v0 + 0.75 * lv / BOX_STEP
+        for (su, sv), (tu, tvv) in (((0, 0), (u0, v0)), ((1, 0), (u1, v0)), ((1, 1), (u1, v1)), ((0, 1), (u0, v1))):
             pos = np.array(p) + su * np.array(U) + sv * np.array(V)
             verts += np.array([*pos, bu[0]], dtype='<f2').tobytes()
             verts += np.array([tu, tvv], dtype='<f2').tobytes()
             verts += bytes([b(n[0]), b(n[1]), b(n[2]), b(bu[1]), b(tv[0]), b(tv[1]), b(tv[2]), b(bu[2])])
+            if colour:
+                verts += b'\xff\xff\xff\xff'
         o = 4 * k
         tris += struct.pack('<6H', o, o + 3, o + 2, o + 2, o + 1, o)  # front faces along the normal
     return bytes(verts), bytes(tris), 4 * len(quads), 2 * len(quads)
+
+
+def rect_quad(axis: int, at: float, sign: int, a0: float, a1: float, b0: float, b1: float) -> tuple:
+    """A quad on the plane coordinate[axis] = at, facing sign along that axis, over a0..a1 and b0..b1 of the other
+    two axes (in x, y, z order), with U and V picked so that U x V = -normal, V down the face (or for a horizontal
+    face, along -y / +y)."""
+    n = [0, 0, 0]
+    n[axis] = sign
+    if axis == 0:    # a: y, b: z; U along +y facing +x (the kit's face), -y facing -x; V down
+        u = (0, a1 - a0, 0) if sign > 0 else (0, a0 - a1, 0)
+        corner = (at, a0 if sign > 0 else a1, b1)
+        return corner, u, (0, 0, b0 - b1), tuple(n)
+    if axis == 1:    # a: x, b: z; U along -x facing +y, +x facing -y; V down
+        u = (a0 - a1, 0, 0) if sign > 0 else (a1 - a0, 0, 0)
+        corner = (a1 if sign > 0 else a0, at, b1)
+        return corner, u, (0, 0, b0 - b1), tuple(n)
+    # axis 2, a: x, b: y; U along +x; V along -y facing up, +y facing down
+    if sign > 0:
+        return (a0, b1, at), (a1 - a0, 0, 0), (0, b0 - b1, 0), tuple(n)
+    return (a0, b0, at), (a1 - a0, 0, 0), (0, b1 - b0, 0), tuple(n)
+
+
+def shape_bytes(d: bytes, start: int, end: int, verts: bytes, tris: bytes, nv: int, nt: int, vsize: int,
+                desc: int) -> bytes:
+    """A BSTriShape block (start..end in d) with new vertices and triangles, and a bounding sphere around them."""
+    p = start
+    _, ne = struct.unpack_from('<iI', d, p)
+    p += 8 + 4 * ne + 4 + 4 + 52 + 4
+    pos = np.frombuffer(verts, dtype=np.uint8).reshape(nv, vsize)[:, :8].copy().view('<f2')[:, :3].astype(float)
+    centre = (pos.min(0) + pos.max(0)) / 2
+    radius = float(np.linalg.norm(pos - centre, axis=1).max())
+    head = bytearray(d[start:p]) + struct.pack('<4f', *centre, radius)
+    p += 16
+    head += d[p:p + 12]
+    p += 12
+    got, = struct.unpack_from('<Q', d, p)
+    assert got == desc, hex(got)
+    _, nv0, _ = struct.unpack_from('<IHI', d, p + 8)
+    nt0, = struct.unpack_from('<I', d, p + 8)
+    assert end == p + 18 + nv0 * vsize + nt0 * 6, 'expected nothing after the triangles'
+    return bytes(head) + d[p:p + 8] + struct.pack('<IHI', nt, nv, len(verts) + len(tris)) + verts + tris
+
+
+def splice(nif, d: bytearray, blocks: dict) -> bytes:
+    """d with the blocks given (index -> new bytes) put in, and the header's block size table updated."""
+    ranges = {i: (start, end) for i, _, start, end in nif.block_ranges()}
+    for i in sorted(blocks, reverse=True):
+        start, end = ranges[i]
+        d[start:end] = blocks[i]
+        struct.pack_into('<I', d, nif.sizes_offset + 4 * i, len(blocks[i]))
+    return bytes(d)
+
+
+# The island building's doorways (round 10: "custom models for those doors, with no gaps, just as you have done
+# for the signs"): the kit's door wall and wall pieces left their ends and tops open (the glass showed through
+# beside the doorway, into the hollow wall), and the vanilla door's leaves slid out past the wall into the glass.
+# Now each doorway is a closed block, made of half blocks (from the wall line to one face, 36 thick, a 256 cell
+# wide) on the kit's pieces: each keeps its template's collision (the door wall's has the opening) and gets a new
+# face shape (MetalPanelFull02: white with the Institute swap) closed on every side that shows. The front door's
+# block is three cells wide, its leaves sliding into it; the door from the room's is one cell, its opening only
+# on the inside (the outside stays wall, as before).
+FRAME_NIF = r'Meshes\Interiors\HighTech\LgRooms\HitLgRmMid02WallExLg01.nif'
+DOOR_NIF = r'Meshes\Interiors\HighTech\Animated\Doors\HitDoorLg01.nif'
+LINE, FACE, TOP = -128, -92, 256    # a half block: the wall line, its face (x), its top (z)
+OPEN_HALF, OPEN_TOP = 108, 180      # the opening: the door wall's (its collision's)
+# name -> (template, opening, end cap at -y, end cap at +y)
+HALF_BLOCKS = {'DoorFrame': ('frame', True, False, False), 'DoorFrameEnds': ('frame', True, True, True),
+               'DoorWallEnds': ('wall', False, True, True), 'DoorWallEndNeg': ('wall', False, True, False),
+               'DoorWallEndPos': ('wall', False, False, True)}
+
+
+def half_block_quads(opening: bool, cap_neg: bool, cap_pos: bool) -> list:
+    if opening:
+        quads = [rect_quad(0, FACE, 1, -128, -OPEN_HALF, 0, TOP), rect_quad(0, FACE, 1, OPEN_HALF, 128, 0, TOP),
+                 rect_quad(0, FACE, 1, -OPEN_HALF, OPEN_HALF, OPEN_TOP, TOP),
+                 rect_quad(1, -OPEN_HALF, 1, LINE, FACE, 0, OPEN_TOP),    # the jambs, facing into the opening
+                 rect_quad(1, OPEN_HALF, -1, LINE, FACE, 0, OPEN_TOP),
+                 rect_quad(2, OPEN_TOP, -1, LINE, FACE, -OPEN_HALF, OPEN_HALF)]  # the head, facing down
+    else:
+        quads = [rect_quad(0, FACE, 1, -128, 128, 0, TOP)]
+    quads.append(rect_quad(2, TOP, 1, LINE, FACE, -128, 128))
+    if cap_neg:
+        quads.append(rect_quad(1, -128, -1, LINE, FACE, 0, TOP))
+    if cap_pos:
+        quads.append(rect_quad(1, 128, 1, LINE, FACE, 0, TOP))
+    return quads
+
+
+def wall_uv(corner, n) -> tuple:
+    """The face continues from cell to cell as the kit's walls do (one panel a cell); the rest starts afresh."""
+    if n[0]:
+        return (corner[1] + 128) / BOX_STEP, 0.125 + 0.75 * (TOP - corner[2]) / BOX_STEP
+    return 0.0, 0.125
+
+
+def make_half_block(template: bytes, kind: str, opening: bool, cap_neg: bool, cap_pos: bool, ack) -> bytes:
+    nif = ack.Nif(template)
+    d = bytearray(nif.data)
+    ranges = list(nif.block_ranges())
+    root = ranges[0][2]
+    children, face = {'frame': ((4, 7, 10, 13, 17), 17), 'wall': ((4, 7), 7)}[kind]
+    assert struct.unpack_from(f'<iI{len(children)}i', d, root + 72) == (2, len(children), *children)
+    struct.pack_into(f'<{len(children)}i', d, root + 80, *[c if c == face else -1 for c in children])
+    _, typ, start, end = ranges[face]
+    assert typ == 'BSTriShape' and any('MetalPanelFull02' in x for x in nif.strings), nif.strings
+    verts, tris, nv, nt = box_shape_data(half_block_quads(opening, cap_neg, cap_pos), wall_uv)
+    return splice(nif, d, {face: shape_bytes(d, start, end, verts, tris, nv, nt, 20, 0x0001b00000430205)})
+
+
+# The door: the vanilla one's four leaves (two a side, front and back; each with its collision, slid by the Open
+# and Close sequences), each a new closed slab filling its share of the opening and reaching 4 into the jambs and
+# 2 into the head (no gap round the edges); the slides go on to just inside the jambs (106, the vanilla 94).
+# leaf node -> (closed node x, x0, x1 relative to the node, y0, y1): the front pair overlaps in the middle, the
+# back pair too, each pair one inside the other's thickness there
+LEAVES = {'Door02': (20, -132, -2, 0.5, 8), 'Door01': (12, 2, 100, 1, 6.5),
+          'Door03': (-12, -100, -2, -6.5, -1), 'Door04': (-20, 2, 132, -8, -0.5)}
+LEAF_TOP, SLIDE, VANILLA_SLIDE = OPEN_TOP + 2, 106, 94
+DOOR_BOUNDS = (-112, -8, 0, 112, 8, LEAF_TOP)
+
+
+def leaf_quads(x0, x1, y0, y1) -> list:
+    z0, z1 = 0, LEAF_TOP
+    return [rect_quad(1, y1, 1, x0, x1, z0, z1), rect_quad(1, y0, -1, x0, x1, z0, z1),
+            rect_quad(0, x1, 1, y0, y1, z0, z1), rect_quad(0, x0, -1, y0, y1, z0, z1),
+            rect_quad(2, z1, 1, x0, x1, y0, y1), rect_quad(2, z0, -1, x0, x1, y0, y1)]
+
+
+def leaf_uv(corner, n) -> tuple:
+    if n[1]:
+        return corner[0] / BOX_STEP, 0.125 + 0.75 * (LEAF_TOP - corner[2]) / BOX_STEP
+    return 0.0, 0.125
+
+
+def restretch_keys(d: bytearray, start: int) -> None:
+    """A leaf's slide (NiTransformData, linear x keys from closed to open or back): the open end moved from the
+    vanilla 94 to SLIDE, the easing kept."""
+    assert struct.unpack_from('<I', d, start)[0] == 0, 'expected no rotation keys'
+    count, kind = struct.unpack_from('<II', d, start + 4)
+    assert kind == 1, kind
+    keys = [start + 12 + 16 * k for k in range(count)]
+    xs = [struct.unpack_from('<f', d, k + 4)[0] for k in keys]
+    if abs(abs(xs[-1]) - VANILLA_SLIDE) < 0.01:
+        closed, far = xs[0], xs[-1]
+    else:
+        closed, far = xs[-1], xs[0]
+    assert abs(abs(far) - VANILLA_SLIDE) < 0.01, xs
+    new_far = SLIDE if far > 0 else -SLIDE
+    for k, x in zip(keys, xs):
+        struct.pack_into('<f', d, k + 4, closed + (x - closed) * (new_far - closed) / (far - closed))
+
+
+def make_door(template: bytes, ack) -> bytes:
+    nif = ack.Nif(template)
+    d = bytearray(nif.data)
+    ranges = list(nif.block_ranges())
+    blocks = {}
+    seen = set()
+    for i, typ, start, end in ranges:
+        if typ == 'NiTransformData':
+            restretch_keys(d, start)
+        if typ != 'NiNode' or i == 0:
+            continue
+        name = nif.strings[struct.unpack_from('<i', d, start)[0]]
+        node_x, x0, x1, y0, y1 = LEAVES[name]
+        seen.add(name)
+        assert abs(struct.unpack_from('<f', d, start + 16)[0] - node_x) < 0.01
+        children = struct.unpack_from('<5i', d, start + 76)
+        struct.pack_into('<5i', d, start + 76, children[0], -1, -1, -1, -1)
+        _, ctyp, cs, ce = ranges[children[0]]
+        verts, tris, nv, nt = box_shape_data(leaf_quads(x0, x1, y0, y1), leaf_uv, colour=True)
+        blocks[children[0]] = shape_bytes(d, cs, ce, verts, tris, nv, nt, 24, 0x0003b00005430206)
+    assert seen == set(LEAVES), seen
+    return splice(nif, d, blocks)
 
 
 def make_box(template: bytes, ack) -> bytes:
@@ -209,10 +387,12 @@ def build(ack_dir: str, game: Path) -> list[Path]:
     from ack.archive import extract_general
     data = game / 'Data'
     with tempfile.TemporaryDirectory() as tmp:
-        extract_general(str(data / 'Fallout4 - Meshes.ba2'), [PANE_NIF, BOX_NIF], tmp)
+        extract_general(str(data / 'Fallout4 - Meshes.ba2'), [PANE_NIF, BOX_NIF, FRAME_NIF, DOOR_NIF], tmp)
         extract_general(str(data / 'Fallout4 - Materials.ba2'), [GLASS_BGEM], tmp)
         nif_t = Path(tmp, *PANE_NIF.split('\\')).read_bytes()
         box_t = Path(tmp, *BOX_NIF.split('\\')).read_bytes()
+        frame_t = Path(tmp, *FRAME_NIF.split('\\')).read_bytes()
+        door_t = Path(tmp, *DOOR_NIF.split('\\')).read_bytes()
         bgem_t = Path(tmp, *GLASS_BGEM.split('\\')).read_bytes()
     meshes, mats = OUT / 'Meshes' / FOLDER.replace('\\', '/'), OUT / 'Materials' / FOLDER.replace('\\', '/')
     for folder in (meshes, mats):
@@ -223,6 +403,10 @@ def build(ack_dir: str, game: Path) -> list[Path]:
         (meshes / f'{name}.nif').write_bytes(make_model(nif_t, name, w, h, bottom, ack_nif))
     (mats / 'Glass.BGEM').write_bytes(material(bgem_t))
     (meshes / 'SignBox.nif').write_bytes(make_box(box_t, ack_nif))
+    for name, (kind, opening, cap_neg, cap_pos) in HALF_BLOCKS.items():
+        t = frame_t if kind == 'frame' else box_t
+        (meshes / f'{name}.nif').write_bytes(make_half_block(t, kind, opening, cap_neg, cap_pos, ack_nif))
+    (meshes / 'Door.nif').write_bytes(make_door(door_t, ack_nif))
     return [meshes, mats]
 
 
@@ -240,7 +424,8 @@ def main():
     ap.add_argument('--game', default='D:/Steam/steamapps/common/Fallout 4')
     a = ap.parse_args()
     install(build(a.ack, Path(a.game)), Path(a.game))
-    print(f'{len(PIECES)} glass models and the sign box made and installed')
+    print(f'{len(PIECES)} glass models, the sign box, {len(HALF_BLOCKS)} doorway half blocks and the door made '
+          'and installed')
 
 
 if __name__ == '__main__':

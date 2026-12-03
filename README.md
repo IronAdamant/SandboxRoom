@@ -75,7 +75,11 @@ ceiling lights.
   codec scaled), with a copy of the game's clean window glass material; Institute posts
   (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. A ring of
   floor slabs outside the glass walls (`glass_foot`); a white band inside the walls' tops hides the roof's edge trim (`glass_band`). Two wall lights outside the front door, always at 20%
-  (`DOOR_LIGHTS`), otherwise none: the sun comes in. Crafting stations along the south wall, west of the front door
+  (`DOOR_LIGHTS`), otherwise none: the sun comes in. The doorways are closed white blocks (`doorway_blocks`: half
+  blocks `DoorFrame*.nif` / `DoorWall*.nif` by `island_meshes.py`, each on the kit's door wall or wall piece for its
+  collision, every showing face closed); the front door's block is three panes wide so the door's leaves slide into it.
+  The doors (`SBR_IslandDoor`, `SBR_IslandLoadDoor`) use `Door.nif`: the vanilla sliding door's nodes, collision and
+  Open/Close sequences with new closed leaves filling the 216 x 180 opening and the slides re-keyed to stop at the jambs. Crafting stations along the south wall, west of the front door
   (`ISLAND_STATIONS`): weapons, armor, the narrow chemistry bench and the small power armor rig (PARig01), the
   game's compact ones where it has them; no frames or gear, the room has those. The island's zone is everything outside the building (an inverted box), so
   spawns freeze while you are inside. With the safety net on, going down in the building brings the player to

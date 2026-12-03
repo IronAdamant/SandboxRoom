@@ -715,10 +715,10 @@ def divider(s: Spec, prefix: str, y: int, x0: int, x1: int):
         s.ref(f'{prefix}_EndS_{tier}', f'@HitLgRm{tier}CorOut01', x0 - G // 2, y - G // 2, rz=90, opts=SWAP)
 
 
-def door(s: Spec, edid: str, x: int, y: int, along_x: bool):
+def door(s: Spec, edid: str, x: int, y: int, along_x: bool, base: str = '@HitDoorLg01'):
     """A sliding high-tech door in a large wall opening on the line between two rooms' walls. AutoDoorScript opens
     it as the player approaches from either side; it can also be opened by hand (and by NPCs)."""
-    s.ref(edid, '@HitDoorLg01', x, y, rz=0 if along_x else 90, opts=SWAP)
+    s.ref(edid, base, x, y, rz=0 if along_x else 90, opts=SWAP)
     s.op('script', edid, 'SandboxRoom:AutoDoorScript')
 
 
@@ -1700,7 +1700,8 @@ TIME_TERMINAL = (BX0 + 106, ISLAND_DOOR_Y + 300, 'E')
 # the columns either side of the door, facing out; always at 20% (round 6: "permanently at 20%"), not on the
 # Lighting terminal's levels
 DOOR_LIGHTS = [(BUILDING_DOOR_X - G // 2, BY0), (BUILDING_DOOR_X + G // 2, BY0)]
-DOOR_LAMP = ('@HighTechLightWallFixture01', 24, 250)    # base, out from the wall line, height
+DOOR_LAMP = ('@HighTechLightWallFixture01', 45, 250)    # base, out from the wall line, height (round 10: on the
+                                                        # doorway block's face, 36 out; on the columns it was 24)
 DOOR_LIGHT_RADIUS = 700
 # round 5 ("small solid cover or floor around the glass, so the glitches are covered"): a ring of the floor's slabs
 # outside the glass walls, flush with the floor (the kit's floor trims are rusty, whatever the material swap)
@@ -1974,6 +1975,45 @@ def glass_statics(s: Spec):
             s.op('set', edid, f'OBND\\{axis}', v)
 
 
+# Round 10 ("custom models for those doors, with no gaps, just as you have done for the signs"): each doorway is a
+# closed block of half blocks (island_meshes.py: wall line to face, 36 thick, a cell wide, on the kit's door wall or
+# wall piece for its collision), one each side of the wall line. The front door's is three cells wide (the door's
+# leaves slide 106 each way, into it: the vanilla door's slid out past the kit's wall into the glass); the glass and
+# columns of its side cells stay, inside it (the panes' collision). The door from the room's is one cell, its
+# opening on the inside only. The doors: SBR_IslandDoor and SBR_IslandLoadDoor, the vanilla ones with Door.nif.
+DOOR_BLOCKS = {name: (-128, -128, 0, -92, 128, 256) for name in
+               ('DoorFrame', 'DoorFrameEnds', 'DoorWallEnds', 'DoorWallEndNeg', 'DoorWallEndPos')}
+ISLAND_DOORS = {'SBR_IslandDoor': '@HitDoorLg01', 'SBR_IslandLoadDoor': '@HitDoorLg01Load'}
+DOOR_MODEL_BOUNDS = (-112, -8, 0, 112, 8, 182)
+
+
+def door_statics(s: Spec):
+    """The doorway blocks' statics and the doors (copies of the vanilla doors with the island's door model)."""
+    for name, bounds in DOOR_BLOCKS.items():
+        edid = 'SBR_' + name
+        s.op('new', 'STAT', edid)
+        s.op('set', edid, r'Model\MODL', f'SandboxRoom\\Island\\{name}.nif')
+        for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), bounds):
+            s.op('set', edid, f'OBND\\{axis}', v)
+    for edid, vanilla in ISLAND_DOORS.items():
+        s.op('copy', vanilla, edid)
+        s.op('set', edid, r'Model\MODL', 'SandboxRoom\\Island\\Door.nif')
+        for axis, v in zip(('X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2'), DOOR_MODEL_BOUNDS):
+            s.op('set', edid, f'OBND\\{axis}', v)
+
+
+def doorway_blocks(s: Spec, prefix: str, x0: int, y0: int):
+    """The half blocks of the two doorways: inside (In) and outside (Out) the wall line. A half block's local -y
+    end is world +x inside the south wall (turned 270), -x outside it (90)."""
+    left, right = BUILDING_DOOR_X - G, BUILDING_DOOR_X + G
+    for side, y, rz, ends in (('In', y0 + G // 2, 270, ('Pos', 'Neg')), ('Out', y0 - G // 2, 90, ('Neg', 'Pos'))):
+        s.ref(f'{prefix}DoorS{side}', '@SBR_DoorFrame', BUILDING_DOOR_X, y, rz=rz, opts=SWAP)
+        s.ref(f'{prefix}DoorS{side}L', f'@SBR_DoorWallEnd{ends[0]}', left, y, rz=rz, opts=SWAP)
+        s.ref(f'{prefix}DoorS{side}R', f'@SBR_DoorWallEnd{ends[1]}', right, y, rz=rz, opts=SWAP)
+    s.ref(f'{prefix}DoorWIn', '@SBR_DoorFrameEnds', x0 + G // 2, ISLAND_DOOR_Y, rz=0, opts=SWAP)
+    s.ref(f'{prefix}DoorWOut', '@SBR_DoorWallEnds', x0 - G // 2, ISLAND_DOOR_Y, rz=180, opts=SWAP)
+
+
 def glass_walls(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
     """Two storeys of glass on the lines x0, x1, y0, y1, a metal column at every joint and at the corners. The
     doorways keep the kit's door wall pieces on the ground storey (inside and out, as wall_ring and outer_ring
@@ -1988,12 +2028,7 @@ def glass_walls(s: Spec, prefix: str, x0: int, x1: int, y0: int, y1: int):
                 if tier == 0 and (side, x if side in 'NS' else y) in doors:
                     continue
                 s.ref(f'{prefix}Glass{side}{k}_{tier}', '@SBR_GlassWall', x, y, z, rz=rz)
-    s.ref(f'{prefix}DoorSIn', '@HitLgRmMid02WallExLg01', BUILDING_DOOR_X, y0 + G // 2, DOOR_SILL_LIFT, rz=270,
-          opts=SWAP)
-    s.ref(f'{prefix}DoorSOut', '@HitLgRmMid02WallExLg01', BUILDING_DOOR_X, y0 - G // 2, DOOR_SILL_LIFT, rz=90,
-          opts=SWAP)
-    s.ref(f'{prefix}DoorWIn', '@HitLgRmMid02WallExLg01', x0 + G // 2, ISLAND_DOOR_Y, DOOR_SILL_LIFT, rz=0, opts=SWAP)
-    s.ref(f'{prefix}DoorWOut', '@HitLgRmMid02Wall01', x0 - G // 2, ISLAND_DOOR_Y, rz=180, opts=SWAP)
+    doorway_blocks(s, prefix, x0, y0)
     joints = [(x, y) for x in range(x0 + G, x1, G) for y in (y0, y1)] + \
              [(x, y) for y in range(y0 + G, y1, G) for x in (x0, x1)]
     for k, (x, y) in enumerate(joints):
@@ -2059,8 +2094,9 @@ def island_building(s: Spec):
     s.comment('the island\'s building: glass walls and roof between metal columns, a deck and stairs up, glass '
               'railings')
     glass_statics(s)
+    door_statics(s)
     glass_walls(s, 'SBR_IslBld', BX0, BX1, BY0, BY1)
-    door(s, 'SBR_IslandBuildingDoor', BUILDING_DOOR_X, BY0, along_x=True)
+    door(s, 'SBR_IslandBuildingDoor', BUILDING_DOOR_X, BY0, along_x=True, base='@SBR_IslandDoor')
     if NAVCUT:
         # a wall over the doorway while the navmesh is generated: the island's enemies cannot path into the building
         s.ref('SBR_NavCut_Isl', '@HitLgRmMid02Wall01', BUILDING_DOOR_X, BY0 - G // 2, rz=90)
@@ -2183,7 +2219,7 @@ def island_doors(s: Spec):
     s.ref('SBR_HeaderOutdoors', s.sign('THE ISLAND', 'Header'), LOBBY_ISLAND_DOOR_X, LY1 - WALL_FACE - 1, AI_SIGN_Z,
           rz=SIGN_RZ['S'])
     s.outdoors, s.z0 = True, ISLAND_Z
-    s.ref('SBR_IslandRoomDoor', '@HitDoorLg01Load', BX0 + 8, ISLAND_DOOR_Y, rz=90, persistent=True, opts=SWAP)
+    s.ref('SBR_IslandRoomDoor', '@SBR_IslandLoadDoor', BX0, ISLAND_DOOR_Y, rz=90, persistent=True, opts=SWAP)
     s.ref('SBR_IslHeaderRoom', s.sign('SANDBOX ROOM', 'Header'), BX0 + WALL_FACE + 1, ISLAND_DOOR_Y, 330,
           rz=SIGN_RZ['E'])
     s.op('teleport', 'SBR_LobbyIslandDoor', 'SBR_IslandRoomDoor', f'{BX0 + 160} {ISLAND_DOOR_Y} {ISLAND_Z + 4}', 90)
