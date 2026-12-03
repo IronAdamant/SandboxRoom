@@ -14,7 +14,7 @@ Plus `Sandbox Room - Readme.txt` at the top. Manual installs copy the contents o
 
 | File | Where it goes | Limit |
 |---|---|---|
-| `nexus_file_description.txt` | the uploaded file's description | 255 characters (the form cuts off the rest) |
+| `nexus_file_description_255.txt` | the uploaded file's description | 255 characters (the form cuts off the rest) |
 | `nexus_summary_350.txt` | the mod's brief overview (summary) | 350 characters |
 | `nexus_description.bbcode` | the mod page's description (paste into the BBCode / source view) | |
 | `nexus_changelog.md` | the mod page's changelog: one line per entry, a block per version | |
@@ -25,7 +25,7 @@ Plus `Sandbox Room - Readme.txt` at the top. Manual installs copy the contents o
 1. Mod page > Manage (Edit mod) > **Files** > Add a file:
    - File: `dist/Sandbox Room X.Y.Z.zip`
    - Name: `Sandbox Room`, version `X.Y.Z`, category **Main Files**
-   - Description: `nexus_file_description.txt`
+   - Description: `nexus_file_description_255.txt`
    - Tick "Update mod version" (or set the mod's version to X.Y.Z in the mod details).
    - Remove the "Mod manager download" option only if you want to; leave it on (the zip is a FOMOD).
 2. The previous version's file: edit it and move it to **Old Versions** (or Archived), so only the new one is under
