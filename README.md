@@ -75,7 +75,9 @@ ceiling lights.
   codec scaled), with a copy of the game's clean window glass material; Institute posts
   (InsBioChamberIncompletePost01) between the panes and, small, at the ends and corners of the glass railings. A ring of
   floor slabs outside the glass walls (`glass_foot`); a white band inside the walls' tops hides the roof's edge trim (`glass_band`). Two wall lights outside the front door, always at 20%
-  (`DOOR_LIGHTS`), otherwise none: the sun comes in. The island's zone is everything outside the building (an inverted box), so
+  (`DOOR_LIGHTS`), otherwise none: the sun comes in. Crafting stations along the south wall, west of the front door
+  (`ISLAND_STATIONS`): weapons, armor, the narrow chemistry bench and the small power armor rig (PARig01), the
+  game's compact ones where it has them; no frames or gear, the room has those. The island's zone is everything outside the building (an inverted box), so
   spawns freeze while you are inside. With the safety net on, going down in the building brings the player to
   `SBR_IslandEntryMarker` by the door (SafetyNetScript), not the room.
 - Cover: empty shacks, barricades, maples and rocks (on their flat pads, by `ground_z`; the shacks and barricades

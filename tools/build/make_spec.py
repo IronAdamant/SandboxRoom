@@ -1651,6 +1651,13 @@ BUILDING_DOOR_X = 128                       # south wall: out to the island
 ISLAND_DOOR_Y = 2688                        # west wall: the load door back to the room
 LOBBY_ISLAND_DOOR_X = 1152                  # the room's side: in the lobby's north wall
 ISLAND_TERMINAL_Y = BY1 - 106
+# Crafting stations on the island (1.3 test round 9: "to save players time from waiting on loading screens"): the
+# game's compact ones where it has them (the small power armor rig, PARig01; the narrow chemistry bench B), along the
+# south wall west of the front door, facing in. No power armor frames, weapons or gear: the room has those.
+# (base, x, rotation); the power armor station's working side is its local +Y, so it turns the other way.
+ISLAND_STATIONS = [('@workbenchWeaponsA', -1100, 'N'), ('@WorkbenchArmorA', -850, 'N'),
+                   ('@WorkbenchChemistryB', -610, 'N'), ('@WorkbenchPowerArmorSmall', -380, 'S')]
+ISLAND_STATION_Y = BY0 + 110
 ISLAND_TERMINAL_X0, ISLAND_TERMINAL_PITCH = -1000, 200
 ISLAND_ZONE_TOP = 500                       # the building's ground floor and deck are out of the zone, its roof in it
 # the freeze button: on top of a small Institute-style tower south of the building (round 2 had it on the southern
@@ -2082,6 +2089,8 @@ def island_building(s: Spec):
               opts=f'radius={DOOR_LIGHT_RADIUS}')
     glass_foot(s, 'SBR_IslBldFoot', BX0, BX1, BY0, BY1)
     glass_band(s, 'SBR_IslBldBand', BX0, BX1, BY0, BY1)
+    for n, (base, x, face) in enumerate(ISLAND_STATIONS):
+        s.ref(f'SBR_IslStation_{n}', base, x, ISLAND_STATION_Y, rz=FACE_NORTH if face == 'N' else FACE_SOUTH)
     time_terminal(s)
 
 
